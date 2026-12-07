@@ -1,0 +1,27 @@
+# Build outputs & portable toolchain
+/build/
+/dist/
+/toolchain/
+/third_party/gb-recompiled/build/
+/third_party/gba-recomp/target/
+/src/gba_core/target/
+
+# Never commit copyrighted ROMs, BIOS dumps, or user saves
+/Roms/
+/roms/
+/saves/
+*.gb
+*.gbc
+*.gba
+*.sav
+*.rtc
+*.boxes
+*.bin
+*.state*
+
+# OS / IDE noise
+.DS_Store
+Thumbs.db
+*.user
+.vscode/
+
