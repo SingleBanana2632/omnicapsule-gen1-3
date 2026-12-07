@@ -1,0 +1,897 @@
+diff --git a/recompiler/src/main.cpp b/recompiler/src/main.cpp
+index 69cee7d..d8fe19b 100644
+--- a/recompiler/src/main.cpp
++++ b/recompiler/src/main.cpp
+@@ -1738,6 +1738,7 @@ int main(int argc, char* argv[]) {
+     std::string output_dir;
+     std::string native_patch_manifest_path;
+     std::string output_prefix;
++    bool prefixed_symbols = false; // GB Solo Legacy: link several single-ROM modules together
+     fs::path progress_json_path;
+     fs::path explicit_runtime_dir;
+     bool disasm_only = false;
+@@ -1779,6 +1780,8 @@ int main(int argc, char* argv[]) {
+             if (i + 1 < argc) {
+                 native_patch_manifest_path = argv[++i];
+             }
++        } else if (arg == "--prefixed-symbols") {
++            prefixed_symbols = true;
+         } else if (arg == "--output-prefix") {
+             if (i + 1 < argc) {
+                 output_prefix = argv[++i];
+@@ -2280,6 +2283,10 @@ int main(int argc, char* argv[]) {
+     gen_opts.single_function_mode = single_function;
+     gen_opts.parallel_codegen_jobs = requested_jobs;
+     gen_opts.native_patch = std::move(native_patch);
++    if (prefixed_symbols) {
++        gen_opts.use_prefixed_symbols = true;
++        gen_opts.emit_main_entry_point = false;
++    }
+     append_codegen_ram_overlays(rom, analyze_opts.ram_overlays, gen_opts);
+     
+     auto output = gbrecomp::codegen::generate_output(
+diff --git a/runtime/include/gbrt.h b/runtime/include/gbrt.h
+index 4c588b9..328b53b 100644
+--- a/runtime/include/gbrt.h
++++ b/runtime/include/gbrt.h
+@@ -56,6 +56,10 @@ typedef struct {
+  * ========================================================================== */
+ 
+ extern bool gbrt_trace_enabled;
++/* GB Solo Legacy : en accéléré (vitesse en %, 100 = normale), la puce sonore
++ * tourne sur sa propre horloge divisée d'autant, pour produire le son au
++ * rythme réel ; le moteur sonore des jeux est ralenti de même (patch natif). */
++extern uint32_t g_solo_audio_slowdown;
+ extern bool gbrt_log_lcd_transitions;
+ extern bool gbrt_dispatch_fallback_tracking_enabled;
+ extern bool gbrt_rgb_framebuffer_enabled;
+diff --git a/runtime/include/platform_sdl.h b/runtime/include/platform_sdl.h
+index 504e246..8496c0c 100644
+--- a/runtime/include/platform_sdl.h
++++ b/runtime/include/platform_sdl.h
+@@ -16,6 +16,8 @@ extern "C" {
+ // Joypad state variables
+ extern uint8_t g_joypad_buttons;
+ extern uint8_t g_joypad_dpad;
++/* GB Solo Legacy : boutons en tir automatique (bit 0 = A, bit 1 = B). */
++extern uint8_t g_solo_turbo_buttons;
+ 
+ typedef struct GBContext GBContext;
+ typedef struct GBPortFrame GBPortFrame;
+@@ -65,6 +67,35 @@ void gb_platform_set_benchmark_mode(bool enabled);
+  */
+ void gb_platform_set_launcher_return_enabled(bool enabled);
+ 
++/**
++ * @brief GB Solo Legacy: draw the game frame (ARGB8888) into the viewport
++ * instead of SDL_RenderCopy (RetroArch shaders). Returns false to fall back.
++ */
++struct SDL_Renderer;
++struct SDL_Rect;
++typedef bool (*GBPlatformPresentHook)(struct SDL_Renderer* renderer, const void* pixels, int pitch, int w, int h,
++                                      const struct SDL_Rect* viewport);
++void gb_platform_set_present_hook(GBPlatformPresentHook hook);
++
++/**
++ * @brief GB Solo Legacy: draw over the game frame (ARGB8888, stride in pixels)
++ * before it is shown (icons such as the auto-save Poke Ball).
++ */
++typedef void (*GBPlatformFrameOverlayHook)(uint32_t* pixels, int stride, int w, int h);
++void gb_platform_set_frame_overlay_hook(GBPlatformFrameOverlayHook hook);
++
++/**
++ * @brief GB Solo Legacy: extra settings drawn (ImGui) at the top of the
++ * in-game settings menu.
++ */
++typedef void (*GBPlatformMenuExtraHook)(void);
++void gb_platform_set_menu_extra_hook(GBPlatformMenuExtraHook hook);
++
++/**
++ * @brief GB Solo Legacy: request the running game to exit with an action.
++ */
++void gb_platform_request_exit(GBPlatformExitAction action);
++
+ /**
+  * @brief Report how the SDL runtime requested to exit the current game.
+  */
+diff --git a/runtime/src/gbrt.c b/runtime/src/gbrt.c
+index cb01b84..5c233a6 100644
+--- a/runtime/src/gbrt.c
++++ b/runtime/src/gbrt.c
+@@ -10,6 +10,13 @@
+ #include <string.h>
+ #include <time.h>
+ #include "gbrt_debug.h"
++
++/* GB Solo Legacy : boutons en tir automatique (renseigné par la plateforme). */
++uint8_t g_solo_turbo_buttons = 0;
++/* GB Solo Legacy : ralentissement de la puce sonore en accéléré (voir gbrt.h). */
++uint32_t g_solo_audio_slowdown = 100;
++static uint16_t g_solo_audio_div = 0;     /* diviseur propre à la puce ralentie */
++static uint32_t g_solo_audio_frac = 0;    /* reste de la division des cycles */
+ #ifdef GBRT_ENABLE_NATIVE_PATCHES
+ #include "gbrt_native_patch_internal.h"
+ #endif
+@@ -645,7 +652,23 @@ static bool gb_context_try_load_rtc(GBContext* ctx) {
+         }
+     }
+ 
++    const char* pc_rtc_env = getenv("POKERECOMP_QOL_PC_RTC");
++    const bool pc_rtc_enabled = (!pc_rtc_env || pc_rtc_env[0] != '0');
++
+     if (!loaded) {
++        if (pc_rtc_enabled) {
++            time_t now_t = time(NULL);
++            struct tm* lt = (now_t != (time_t)-1) ? localtime(&now_t) : NULL;
++            if (lt) {
++                ctx->rtc.s = (uint8_t)(lt->tm_sec % 60);
++                ctx->rtc.m = (uint8_t)(lt->tm_min % 60);
++                ctx->rtc.h = (uint8_t)(lt->tm_hour % 24);
++                ctx->rtc.dl = (uint8_t)(lt->tm_wday & 0xFF);
++                ctx->rtc.dh = 0;
++                ctx->rtc.active = true;
++                gb_rtc_refresh_latch(ctx);
++            }
++        }
+         return false;
+     }
+     GBRTCPersistedState persisted;
+@@ -675,7 +698,7 @@ static bool gb_context_try_load_rtc(GBContext* ctx) {
+     ctx->rtc.active = (ctx->rtc.dh & 0x40u) == 0;
+ 
+     uint64_t now_u64 = gb_context_current_unix_time(ctx);
+-    if (ctx->rtc.active && persisted.saved_unix_time > 0 && now_u64 > 0) {
++    if (pc_rtc_enabled && ctx->rtc.active && persisted.saved_unix_time > 0 && now_u64 > 0) {
+         if (now_u64 > persisted.saved_unix_time) {
+             gb_rtc_advance_seconds(ctx, now_u64 - persisted.saved_unix_time);
+         }
+@@ -2480,11 +2503,27 @@ void gbrt_audio_sync(GBContext* ctx) {
+     ctx->performance_counters.audio_step_cycles +=
+         ctx->audio_pending_cpu_cycles;
+ #endif
+-    gb_audio_step_timed(ctx,
+-                        ctx->audio_pending_old_div,
+-                        ctx->audio_pending_cpu_cycles,
+-                        ctx->audio_pending_double_speed != 0,
+-                        ctx->audio_pending_system_cycle_remainder);
++    if (g_solo_audio_slowdown > 100u) {
++        /* GB Solo Legacy : puce sonore au rythme réel (cycles divisés par la
++         * vitesse, séquenceur sur un diviseur à part, pas sur DIV). */
++        const uint64_t scaled = (uint64_t)ctx->audio_pending_cpu_cycles * 100u + g_solo_audio_frac;
++        const uint32_t cycles = (uint32_t)(scaled / g_solo_audio_slowdown);
++        g_solo_audio_frac = (uint32_t)(scaled % g_solo_audio_slowdown);
++        if (cycles) {
++            gb_audio_step_timed(ctx, g_solo_audio_div, cycles,
++                                ctx->audio_pending_double_speed != 0,
++                                ctx->audio_pending_system_cycle_remainder);
++            g_solo_audio_div = (uint16_t)(g_solo_audio_div + cycles);
++        }
++    } else {
++        gb_audio_step_timed(ctx,
++                            ctx->audio_pending_old_div,
++                            ctx->audio_pending_cpu_cycles,
++                            ctx->audio_pending_double_speed != 0,
++                            ctx->audio_pending_system_cycle_remainder);
++        g_solo_audio_div = (uint16_t)(ctx->audio_pending_old_div + ctx->audio_pending_cpu_cycles);
++        g_solo_audio_frac = 0u;
++    }
+     ctx->audio_pending_cpu_cycles = 0u;
+     ctx->audio_cycles_until_event = 0u;
+ }
+@@ -2690,6 +2729,10 @@ static uint8_t gbrt_read8_impl(GBContext* ctx,
+             uint8_t joyp = ctx->io[0x00];
+             uint8_t dpad = joypad ? joypad->dpad : g_joypad_dpad;
+             uint8_t buttons = joypad ? joypad->buttons : g_joypad_buttons;
++            /* GB Solo Legacy : tir automatique, 2 images appuyé / 2 images relâché */
++            if (!joypad && g_solo_turbo_buttons && ((ctx->completed_frames >> 1) & 1u) == 0) {
++                buttons &= (uint8_t)~g_solo_turbo_buttons;
++            }
+             uint8_t res = 0xC0 | (joyp & 0x30) | 0x0F;
+             if (!(joyp & 0x10)) res &= dpad;
+             if (!(joyp & 0x20)) res &= buttons;
+diff --git a/runtime/src/platform_sdl.cpp b/runtime/src/platform_sdl.cpp
+index 9e4eeb7..140ab93 100644
+--- a/runtime/src/platform_sdl.cpp
++++ b/runtime/src/platform_sdl.cpp
+@@ -11,6 +11,8 @@
+ #include "gbrt_debug.h"
+ 
+ #ifdef GB_HAS_SDL2
++#include <float.h>
++#include <math.h>
+ #include <SDL.h>
+ #include <atomic>
+ #include <cerrno>
+@@ -43,6 +45,9 @@ namespace fs = std::filesystem;
+ static SDL_Window* g_window = NULL;
+ static SDL_Renderer* g_renderer = NULL;
+ static SDL_Texture* g_texture = NULL;
++static GBPlatformPresentHook g_present_hook = NULL; /* GB Solo Legacy: RetroArch shaders */
++static GBPlatformFrameOverlayHook g_frame_overlay_hook = NULL; /* GB Solo Legacy: icons over the frame */
++static GBPlatformMenuExtraHook g_menu_extra_hook = NULL;       /* GB Solo Legacy: extra settings */
+ static int g_scale = 5;
+ static int g_windowed_width = GB_SCREEN_WIDTH * 5;
+ static int g_windowed_height = GB_SCREEN_HEIGHT * 5;
+@@ -151,6 +156,15 @@ static constexpr int GB_SAVESTATE_SLOT_COUNT = 10;
+ static constexpr int GB_JOYPAD_ACTION_COUNT = 8;
+ static constexpr int GB_FAST_FORWARD_SPEED_PERCENT = 250;
+ static constexpr int GB_MAX_SHORTCUT_SPEED_PERCENT = 500;
++
++/* GB Solo Legacy : paliers de vitesse (R2 = accélérer, L2 = ralentir). */
++static constexpr int GB_SPEED_STEPS[] = {100, 200, 300, 500}; /* GB Solo Legacy : x10 retiré */
++static constexpr int GB_SPEED_STEP_COUNT = (int)(sizeof(GB_SPEED_STEPS) / sizeof(GB_SPEED_STEPS[0]));
++static Uint32 g_speed_toast_until = 0;
++/* GB Solo Legacy : sauvegardes d'état désactivées. Recharger un état peut
++ * ramener la partie avant un dépôt/une récupération d'échange et casser la
++ * cohérence avec saves/exchange.dat (clones, Pokémon perdus). */
++static constexpr bool GB_SOLO_SAVESTATES_ENABLED = false;
+ static int g_savestate_slot = 0;
+ static std::string g_savestate_status;
+ static const char* g_render_scaling_mode_names[] = {
+@@ -198,10 +212,10 @@ static const char* g_input_action_names[GB_INPUT_ACTION_COUNT] = {
+     "Game Boy B",
+     "Select",
+     "Start",
+-    "Fast Forward (Hold)",
+-    "Toggle Max Speed",
+-    "Save State",
+-    "Load State",
++    "Speed Up (x2 / x3 / x5)",
++    "Slow Down (to x1)",
++    "Turbo A (Auto-Fire)",
++    "Turbo B (Auto-Fire)",
+     "Previous State Slot",
+     "Next State Slot",
+     "Toggle Overlay",
+@@ -365,6 +379,13 @@ static bool input_action_is_runtime(GBInputAction action) {
+ }
+ 
+ static int effective_speed_percent(void) {
++    /* GB Solo Legacy : tests automatisés (vitesse forcée, en %) */
++    static int test_speed = -1;
++    if (test_speed < 0) {
++        const char* e = SDL_getenv("GBSOLO_TEST_SPEED");
++        test_speed = e ? atoi(e) : 0;
++    }
++    if (test_speed > 0) return test_speed;
+     int speed_percent = (g_speed_percent > 0) ? g_speed_percent : 100;
+     if (g_max_speed_mode) {
+         return GB_MAX_SHORTCUT_SPEED_PERCENT;
+@@ -935,8 +956,8 @@ static void set_default_input_bindings(void) {
+     g_keyboard_bindings[GB_INPUT_ACTION_START][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_RETURN);
+     g_keyboard_bindings[GB_INPUT_ACTION_FAST_FORWARD][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_TAB);
+     g_keyboard_bindings[GB_INPUT_ACTION_TOGGLE_MAX_SPEED][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_GRAVE);
+-    g_keyboard_bindings[GB_INPUT_ACTION_SAVE_STATE][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_F5);
+-    g_keyboard_bindings[GB_INPUT_ACTION_LOAD_STATE][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_F8);
++    g_keyboard_bindings[GB_INPUT_ACTION_SAVE_STATE][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_C); /* Turbo A */
++    g_keyboard_bindings[GB_INPUT_ACTION_LOAD_STATE][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_V); /* Turbo B */
+     g_keyboard_bindings[GB_INPUT_ACTION_PREVIOUS_STATE_SLOT][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_F6);
+     g_keyboard_bindings[GB_INPUT_ACTION_NEXT_STATE_SLOT][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_F7);
+     g_keyboard_bindings[GB_INPUT_ACTION_TOGGLE_OVERLAY][0] = make_binding(GB_INPUT_BINDING_KEY, SDL_SCANCODE_F1);
+@@ -1275,8 +1296,27 @@ static void update_runtime_action_state(GBContext* ctx) {
+         if (pressed && !was_pressed) {
+             switch ((GBInputAction)action) {
+                 case GB_INPUT_ACTION_TOGGLE_MAX_SPEED:
+-                    g_max_speed_mode = !g_max_speed_mode;
++                case GB_INPUT_ACTION_FAST_FORWARD: {
++                    /* GB Solo Legacy : R2 monte d'un palier, L2 redescend jusqu'à x1. */
++                    const bool up = (GBInputAction)action == GB_INPUT_ACTION_FAST_FORWARD;
++                    const int current = (g_speed_percent > 0) ? g_speed_percent : 100;
++                    int next = current;
++                    if (up) {
++                        next = GB_SPEED_STEPS[GB_SPEED_STEP_COUNT - 1];
++                        for (int i = 0; i < GB_SPEED_STEP_COUNT; i++) {
++                            if (GB_SPEED_STEPS[i] > current) { next = GB_SPEED_STEPS[i]; break; }
++                        }
++                    } else {
++                        next = GB_SPEED_STEPS[0];
++                        for (int i = GB_SPEED_STEP_COUNT - 1; i >= 0; i--) {
++                            if (GB_SPEED_STEPS[i] < current) { next = GB_SPEED_STEPS[i]; break; }
++                        }
++                    }
++                    g_speed_percent = next;
++                    g_max_speed_mode = false;
++                    g_speed_toast_until = SDL_GetTicks() + 1500;
+                     break;
++                }
+ 
+                 case GB_INPUT_ACTION_SAVE_STATE:
+                     save_savestate_slot(ctx, g_savestate_slot);
+@@ -1320,7 +1360,6 @@ static void update_runtime_action_state(GBContext* ctx) {
+                     }
+                     break;
+ 
+-                case GB_INPUT_ACTION_FAST_FORWARD:
+                 case GB_INPUT_ACTION_RIGHT:
+                 case GB_INPUT_ACTION_LEFT:
+                 case GB_INPUT_ACTION_UP:
+@@ -1338,13 +1377,212 @@ static void update_runtime_action_state(GBContext* ctx) {
+         g_runtime_action_pressed[action] = pressed;
+     }
+ 
+-    g_fast_forward_active = g_runtime_action_pressed[GB_INPUT_ACTION_FAST_FORWARD];
++    /* GB Solo Legacy : R2 n'est plus un maintien, c'est un palier (voir plus haut). */
++    g_fast_forward_active = false;
+ 
+     if (effective_speed_percent() != previous_effective_speed) {
+         reset_audio_output_buffer(true);
+     }
+ }
+ 
++/* ------------------------------------------------------------------------ */
++/* GB Solo Legacy : commandes tactiles (téléphones et tablettes).            */
++/* Croix, A, B, Start, Select, vitesse et menu dessinés par-dessus le jeu ;  */
++/* elles disparaissent dès qu'une manette ou un clavier est utilisé et       */
++/* reviennent au premier contact avec l'écran.                               */
++/* ------------------------------------------------------------------------ */
++#if defined(__ANDROID__)
++static bool g_touch_visible = true;
++#else
++static bool g_touch_visible = false;
++#endif
++static uint8_t g_touch_dpad = 0xFF, g_touch_buttons = 0xFF;
++
++enum SoloTouchRole { TOUCH_NONE, TOUCH_DPAD, TOUCH_A, TOUCH_B, TOUCH_START, TOUCH_SELECT, TOUCH_SPEED, TOUCH_MENU };
++struct SoloFinger {
++    SDL_FingerID id;
++    float x, y; /* pixels */
++    SoloTouchRole role;
++    bool active;
++};
++static SoloFinger g_fingers[10];
++
++struct SoloTouchLayout {
++    float u;              /* petit côté de l'écran */
++    float dx, dy, dr;     /* croix */
++    float ax, ay, bx, by, br;
++    float slx, sly, stx, sty, sr;
++    float mx, my, spx, spy, tr;
++};
++
++static SoloTouchLayout solo_touch_layout(void) {
++    int w = 0, h = 0;
++    if (g_renderer) SDL_GetRendererOutputSize(g_renderer, &w, &h);
++    if (w <= 0 || h <= 0) { w = 1280; h = 720; }
++    SoloTouchLayout l;
++    const float u = (float)(w < h ? w : h);
++    l.u = u;
++    /* colonnes de gauche et de droite, de part et d'autre de l'image du jeu */
++    const float side = (float)(w - g_game_viewport.w) * 0.5f;
++    float xl = side * 0.5f;
++    if (xl < u * 0.24f) xl = u * 0.24f;
++    const float xr = (float)w - xl;
++    l.dx = xl; l.dy = h * 0.60f; l.dr = u * 0.19f;
++    l.br = u * 0.085f;
++    l.ax = xr + u * 0.10f; l.ay = h * 0.55f;
++    l.bx = xr - u * 0.10f; l.by = h * 0.69f;
++    if (l.ax + l.br > w - 4) { l.ax = w - 4 - l.br; l.bx = l.ax - u * 0.2f; }
++    l.sr = u * 0.055f;
++    l.slx = xl; l.sly = h * 0.91f;
++    l.stx = xr; l.sty = h * 0.91f;
++    l.tr = u * 0.06f;
++    l.mx = xl; l.my = h * 0.11f;
++    l.spx = xr; l.spy = h * 0.11f;
++    return l;
++}
++
++static bool solo_in_circle(float x, float y, float cx, float cy, float r) {
++    return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
++}
++
++static SoloTouchRole solo_touch_hit(const SoloTouchLayout& l, float x, float y) {
++    if (solo_in_circle(x, y, l.dx, l.dy, l.dr * 1.35f)) return TOUCH_DPAD;
++    if (solo_in_circle(x, y, l.ax, l.ay, l.br * 1.3f)) return TOUCH_A;
++    if (solo_in_circle(x, y, l.bx, l.by, l.br * 1.3f)) return TOUCH_B;
++    if (solo_in_circle(x, y, l.stx, l.sty, l.sr * 1.6f)) return TOUCH_START;
++    if (solo_in_circle(x, y, l.slx, l.sly, l.sr * 1.6f)) return TOUCH_SELECT;
++    if (solo_in_circle(x, y, l.spx, l.spy, l.tr * 1.4f)) return TOUCH_SPEED;
++    if (solo_in_circle(x, y, l.mx, l.my, l.tr * 1.4f)) return TOUCH_MENU;
++    return TOUCH_NONE;
++}
++
++static void solo_touch_recompute(void) {
++    const SoloTouchLayout l = solo_touch_layout();
++    g_touch_dpad = 0xFF;
++    g_touch_buttons = 0xFF;
++    if (g_show_menu) return;
++    for (const SoloFinger& f : g_fingers) {
++        if (!f.active) continue;
++        switch (f.role) {
++            case TOUCH_DPAD: {
++                const float vx = f.x - l.dx, vy = f.y - l.dy;
++                const float len = sqrtf(vx * vx + vy * vy);
++                if (len < l.dr * 0.18f) break;
++                const float nx = vx / len, ny = vy / len;
++                if (nx > 0.38f) g_touch_dpad &= (uint8_t)~0x01;  /* droite */
++                if (nx < -0.38f) g_touch_dpad &= (uint8_t)~0x02; /* gauche */
++                if (ny < -0.38f) g_touch_dpad &= (uint8_t)~0x04; /* haut */
++                if (ny > 0.38f) g_touch_dpad &= (uint8_t)~0x08;  /* bas */
++                break;
++            }
++            case TOUCH_A: g_touch_buttons &= (uint8_t)~0x01; break;
++            case TOUCH_B: g_touch_buttons &= (uint8_t)~0x02; break;
++            case TOUCH_SELECT: g_touch_buttons &= (uint8_t)~0x04; break;
++            case TOUCH_START: g_touch_buttons &= (uint8_t)~0x08; break;
++            default: break;
++        }
++    }
++}
++
++/* Renvoie true si l'événement concernait l'écran tactile. */
++static bool solo_touch_event(const SDL_Event* e) {
++    if (e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_KEYDOWN) {
++        if (e->type == SDL_KEYDOWN && e->key.keysym.scancode == SDL_SCANCODE_AC_BACK) return false;
++        g_touch_visible = false;
++        return false;
++    }
++    if (e->type != SDL_FINGERDOWN && e->type != SDL_FINGERUP && e->type != SDL_FINGERMOTION) return false;
++    int w = 0, h = 0;
++    if (g_renderer) SDL_GetRendererOutputSize(g_renderer, &w, &h);
++    const float x = e->tfinger.x * (float)w, y = e->tfinger.y * (float)h;
++    const SoloTouchLayout l = solo_touch_layout();
++    if (e->type == SDL_FINGERDOWN) {
++        g_touch_visible = true;
++        if (g_show_menu) return true;
++        for (SoloFinger& f : g_fingers) {
++            if (f.active) continue;
++            f = {e->tfinger.fingerId, x, y, solo_touch_hit(l, x, y), true};
++            if (f.role == TOUCH_MENU) {
++                g_show_menu = true;
++                f.active = false;
++            } else if (f.role == TOUCH_SPEED) {
++                /* palier suivant, puis retour à x1 après le maximum */
++                const int current = (g_speed_percent > 0) ? g_speed_percent : 100;
++                int next = GB_SPEED_STEPS[0];
++                for (int i = 0; i < GB_SPEED_STEP_COUNT; i++) {
++                    if (GB_SPEED_STEPS[i] > current) { next = GB_SPEED_STEPS[i]; break; }
++                }
++                g_speed_percent = next;
++                g_max_speed_mode = false;
++                g_speed_toast_until = SDL_GetTicks() + 1500;
++                f.active = false;
++            }
++            break;
++        }
++    } else {
++        for (SoloFinger& f : g_fingers) {
++            if (!f.active || f.id != e->tfinger.fingerId) continue;
++            if (e->type == SDL_FINGERUP) {
++                f.active = false;
++            } else {
++                f.x = x;
++                f.y = y;
++                /* glisser d'un bouton à l'autre (A <-> B, Start <-> Select) */
++                if (f.role != TOUCH_DPAD) {
++                    const SoloTouchRole r = solo_touch_hit(l, x, y);
++                    if (r == TOUCH_A || r == TOUCH_B || r == TOUCH_START || r == TOUCH_SELECT) f.role = r;
++                    else if (r == TOUCH_NONE) f.role = TOUCH_NONE;
++                }
++            }
++        }
++    }
++    solo_touch_recompute();
++    return true;
++}
++
++static void solo_touch_draw(void) {
++    if (!g_touch_visible || g_show_menu) return;
++    const SoloTouchLayout l = solo_touch_layout();
++    ImDrawList* dl = ImGui::GetForegroundDrawList();
++    const ImU32 idle = IM_COL32(255, 255, 255, 46), on = IM_COL32(255, 255, 255, 120);
++    const ImU32 line = IM_COL32(255, 255, 255, 90), label = IM_COL32(255, 255, 255, 170);
++    ImFont* font = ImGui::GetFont();
++    auto text_at = [&](float cx, float cy, float size, const char* s) {
++        const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, s);
++        dl->AddText(font, size, ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f), label, s);
++    };
++    /* croix */
++    dl->AddCircle(ImVec2(l.dx, l.dy), l.dr, line, 48, 2.0f);
++    const float a = l.dr * 0.62f, s = l.dr * 0.22f;
++    const struct { float vx, vy; uint8_t mask; } dirs[4] = {{1, 0, 0x01}, {-1, 0, 0x02}, {0, -1, 0x04}, {0, 1, 0x08}};
++    for (const auto& d : dirs) {
++        const ImVec2 tip(l.dx + d.vx * (a + s), l.dy + d.vy * (a + s));
++        const ImVec2 b1(l.dx + d.vx * (a - s) - d.vy * s, l.dy + d.vy * (a - s) + d.vx * s);
++        const ImVec2 b2(l.dx + d.vx * (a - s) + d.vy * s, l.dy + d.vy * (a - s) - d.vx * s);
++        dl->AddTriangleFilled(tip, b1, b2, (g_touch_dpad & d.mask) ? idle : on);
++    }
++    /* A, B */
++    dl->AddCircleFilled(ImVec2(l.ax, l.ay), l.br, (g_touch_buttons & 0x01) ? idle : on, 40);
++    dl->AddCircleFilled(ImVec2(l.bx, l.by), l.br, (g_touch_buttons & 0x02) ? idle : on, 40);
++    text_at(l.ax, l.ay, l.br, "A");
++    text_at(l.bx, l.by, l.br, "B");
++    /* Select, Start */
++    const float pw = l.sr * 2.2f, ph = l.sr * 0.8f;
++    dl->AddRectFilled(ImVec2(l.slx - pw, l.sly - ph), ImVec2(l.slx + pw, l.sly + ph), (g_touch_buttons & 0x04) ? idle : on, ph);
++    dl->AddRectFilled(ImVec2(l.stx - pw, l.sty - ph), ImVec2(l.stx + pw, l.sty + ph), (g_touch_buttons & 0x08) ? idle : on, ph);
++    text_at(l.slx, l.sly, ph * 1.1f, "SELECT");
++    text_at(l.stx, l.sty, ph * 1.1f, "START");
++    /* menu (trois traits) et vitesse */
++    dl->AddCircle(ImVec2(l.mx, l.my), l.tr, line, 32, 2.0f);
++    for (int i = -1; i <= 1; i++)
++        dl->AddLine(ImVec2(l.mx - l.tr * 0.45f, l.my + i * l.tr * 0.3f), ImVec2(l.mx + l.tr * 0.45f, l.my + i * l.tr * 0.3f), label, 2.5f);
++    dl->AddCircle(ImVec2(l.spx, l.spy), l.tr, line, 32, 2.0f);
++    char sp[16];
++    const int pct = (g_speed_percent > 0) ? g_speed_percent : 100;
++    snprintf(sp, sizeof(sp), "x%d", pct / 100);
++    text_at(l.spx, l.spy, l.tr * 0.8f, sp);
++}
++
+ static void rebuild_manual_joypad_state_from_bindings(void) {
+     g_manual_joypad_dpad = 0xFF;
+     g_manual_joypad_buttons = 0xFF;
+@@ -1357,6 +1595,14 @@ static void rebuild_manual_joypad_state_from_bindings(void) {
+     if (input_action_is_pressed(GB_INPUT_ACTION_B)) g_manual_joypad_buttons &= (uint8_t)~0x02;
+     if (input_action_is_pressed(GB_INPUT_ACTION_SELECT)) g_manual_joypad_buttons &= (uint8_t)~0x04;
+     if (input_action_is_pressed(GB_INPUT_ACTION_START)) g_manual_joypad_buttons &= (uint8_t)~0x08;
++    /* GB Solo Legacy : X / Y de la manette = tir automatique A / B tant que maintenu
++     * (anciennes actions de sauvegarde d'état, désactivées). L'alternance
++     * appui/relâche est faite à la lecture du joypad, en images du jeu. */
++    g_solo_turbo_buttons = 0;
++    if (input_action_is_pressed(GB_INPUT_ACTION_SAVE_STATE)) g_solo_turbo_buttons |= 0x01;
++    if (input_action_is_pressed(GB_INPUT_ACTION_LOAD_STATE)) g_solo_turbo_buttons |= 0x02;
++    g_manual_joypad_dpad &= g_touch_dpad;
++    g_manual_joypad_buttons &= g_touch_buttons;
+ }
+ 
+ static void update_effective_joypad_state(void) {
+@@ -2217,24 +2463,39 @@ static void render_frame_internal(const uint32_t* framebuffer, bool count_guest_
+ 
+     /* Update texture */
+     double upload_start_ms = sdl_now_ms();
+-    void* pixels;
+-    int pitch;
+-    SDL_LockTexture(g_texture, NULL, &pixels, &pitch);
++    /* GB Solo Legacy: with a present hook (RetroArch shaders), the frame is
++     * kept in memory and handed to the hook after the clear. */
++    static uint32_t s_hook_frame[GB_SCREEN_WIDTH * GB_SCREEN_HEIGHT];
++    const bool use_hook = g_present_hook != NULL;
++    if (use_hook) {
++        copy_display_frame(s_hook_frame, GB_SCREEN_WIDTH * 4, framebuffer, g_palette_idx, g_registered_ctx);
++        if (g_frame_overlay_hook) g_frame_overlay_hook(s_hook_frame, GB_SCREEN_WIDTH, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT);
++    } else {
++        void* pixels;
++        int pitch;
++        SDL_LockTexture(g_texture, NULL, &pixels, &pitch);
+ 
+-    copy_display_frame(pixels, pitch, framebuffer, g_palette_idx, g_registered_ctx);
++        copy_display_frame(pixels, pitch, framebuffer, g_palette_idx, g_registered_ctx);
++        if (g_frame_overlay_hook) g_frame_overlay_hook((uint32_t*)pixels, pitch / 4, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT);
+ 
+-    SDL_UnlockTexture(g_texture);
++        SDL_UnlockTexture(g_texture);
++    }
+     g_last_timing.upload_ms = sdl_now_ms() - upload_start_ms;
+ 
+     /* Clear and render */
+     double compose_start_ms = sdl_now_ms();
+     SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
+     SDL_RenderClear(g_renderer);
+-    SDL_RenderCopy(g_renderer, g_texture, NULL, &g_game_viewport);
++    if (!use_hook || !g_present_hook(g_renderer, s_hook_frame, GB_SCREEN_WIDTH * 4, GB_SCREEN_WIDTH, GB_SCREEN_HEIGHT,
++                                     &g_game_viewport)) {
++        if (use_hook) SDL_UpdateTexture(g_texture, NULL, s_hook_frame, GB_SCREEN_WIDTH * 4);
++        SDL_RenderCopy(g_renderer, g_texture, NULL, &g_game_viewport);
++    }
+ 
+     ImGui_ImplSDLRenderer2_NewFrame();
+     ImGui_ImplSDL2_NewFrame();
+     ImGui::NewFrame();
++    solo_touch_draw();
+     ImGuiIO& imgui_io = ImGui::GetIO();
+     imgui_io.FontGlobalScale = settings_ui_scale_for_size(imgui_io.DisplaySize);
+ 
+@@ -2274,6 +2535,10 @@ static void render_frame_internal(const uint32_t* framebuffer, bool count_guest_
+ #endif
+         ImGui::Separator();
+         ImGui::BeginChild("SettingsScroll", ImVec2(0.0f, -footer_height), false);
++        if (g_menu_extra_hook) {
++            g_menu_extra_hook();
++            ImGui::Separator();
++        }
+         ImGui::Text("Performance: %.1f FPS", ImGui::GetIO().Framerate);
+ 
+         int window_w = 0;
+@@ -2433,6 +2698,7 @@ static void render_frame_internal(const uint32_t* framebuffer, bool count_guest_
+             reset_runtime_audio_defaults();
+         }
+ 
++        if (GB_SOLO_SAVESTATES_ENABLED) {
+         ImGui::Separator();
+         ImGui::TextDisabled("Savestates");
+         int savestate_slot = g_savestate_slot + 1;
+@@ -2460,6 +2726,7 @@ static void render_frame_internal(const uint32_t* framebuffer, bool count_guest_
+         if (!g_savestate_status.empty()) {
+             ImGui::TextWrapped("%s", g_savestate_status.c_str());
+         }
++        } /* GB_SOLO_SAVESTATES_ENABLED */
+ 
+         ImGui::Separator();
+         ImGui::TextDisabled("Controls");
+@@ -2622,6 +2889,31 @@ static void render_frame_internal(const uint32_t* framebuffer, bool count_guest_
+         }
+     }
+ 
++    /* GB Solo Legacy : indicateur de vitesse (coin haut droit). */
++    if (!g_show_menu) {
++        const int speed = effective_speed_percent();
++        /* toast actif tant que l'échéance n'est pas atteinte */
++        const bool toast = g_speed_toast_until != 0 && !SDL_TICKS_PASSED(SDL_GetTicks(), g_speed_toast_until);
++        if (speed != 100 || toast) {
++            char label[32];
++            if (speed % 100 == 0) {
++                snprintf(label, sizeof(label), "%s x%d", speed > 100 ? ">>" : "  ", speed / 100);
++            } else {
++                snprintf(label, sizeof(label), ">> %d%%", speed);
++            }
++            ImDrawList* fg = ImGui::GetForegroundDrawList();
++            const float font_size = ImGui::GetFontSize() * (toast ? 2.0f : 1.4f);
++            const ImVec2 text = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0f, label);
++            const float pad = 8.0f;
++            const ImVec2 pos(imgui_io.DisplaySize.x - text.x - pad * 3.0f, pad * 2.0f);
++            fg->AddRectFilled(ImVec2(pos.x - pad, pos.y - pad * 0.5f),
++                              ImVec2(pos.x + text.x + pad, pos.y + text.y + pad * 0.5f),
++                              IM_COL32(0, 0, 0, toast ? 170 : 110), 8.0f);
++            fg->AddText(ImGui::GetFont(), font_size, pos,
++                        IM_COL32(255, 255, 255, toast ? 255 : 200), label);
++        }
++    }
++
+     if (g_port_frame_valid &&
+         g_port_frame.abi_version == GB_PORT_ABI_VERSION &&
+         g_port_frame.canvas_width > 0 &&
+@@ -2713,10 +3005,31 @@ void gb_platform_set_launcher_return_enabled(bool enabled) {
+     g_launcher_return_enabled = enabled;
+ }
+ 
++void gb_platform_set_present_hook(GBPlatformPresentHook hook) {
++    g_present_hook = hook;
++}
++
++void gb_platform_set_frame_overlay_hook(GBPlatformFrameOverlayHook hook) {
++    g_frame_overlay_hook = hook;
++}
++
++void gb_platform_set_menu_extra_hook(GBPlatformMenuExtraHook hook) {
++    g_menu_extra_hook = hook;
++}
++
+ GBPlatformExitAction gb_platform_get_exit_action(void) {
+     return g_exit_action;
+ }
+ 
++/* GB Solo Legacy : demande de sortie depuis le code natif (fin d'animation). */
++void gb_platform_request_exit(GBPlatformExitAction action) {
++    g_exit_action = action;
++    SDL_Event quit_event;
++    SDL_zero(quit_event);
++    quit_event.type = SDL_QUIT;
++    SDL_PushEvent(&quit_event);
++}
++
+ /* ============================================================================
+  * Audio - Simple Push Mode with SDL_QueueAudio
+  * ========================================================================== */
+@@ -2877,7 +3190,7 @@ static bool audio_output_should_run(void) {
+            g_audio_output_enabled &&
+            !g_benchmark_mode &&
+            !g_app_suspended &&
+-           effective_speed_percent() == 100;
++           effective_speed_percent() >= 100; /* GB Solo Legacy : son gardé en accéléré */
+ }
+ 
+ static uint32_t audio_ring_fill_samples(void) {
+@@ -3046,9 +3359,42 @@ static bool enqueue_audio_sample(int16_t left, int16_t right) {
+     return true;
+ }
+ 
++/* GB Solo Legacy : en accéléré, la puce sonore et le moteur sonore des jeux
++ * sont ralentis au rythme réel (g_solo_audio_slowdown) : la production suit la
++ * consommation. Filet de sécurité si elle prend de l'avance : on garde des
++ * morceaux continus (~0,15 s), on jette le reste jusqu'à ce que la file
++ * redescende au niveau de latence, avec un fondu court à chaque coupure. */
++static constexpr uint32_t FF_FADE = 256;
++static bool g_ff_dropping = false;
++static uint32_t g_ff_fade_in = 0, g_ff_fade_out = 0;
++
+ static void on_audio_sample(GBContext* ctx, int16_t left, int16_t right) {
+     (void)ctx;
+     if (!audio_output_should_run()) return;
++    if (effective_speed_percent() > 100) {
++        const uint32_t fill = audio_ring_fill_samples() + g_audio_pending_write_frames;
++        uint32_t high = g_audio_start_threshold + AUDIO_SAMPLE_RATE * 15u / 100u;
++        if (high > AUDIO_RING_SIZE - 2048u) high = AUDIO_RING_SIZE - 2048u;
++        if (g_ff_dropping) {
++            if (fill > g_audio_start_threshold) return;
++            g_ff_dropping = false;
++            g_ff_fade_in = FF_FADE;
++        }
++        if (!g_ff_fade_out && fill >= high) g_ff_fade_out = FF_FADE;
++        int32_t gain = 256;
++        if (g_ff_fade_out) {
++            gain = (int32_t)(g_ff_fade_out * 256u / FF_FADE);
++            if (--g_ff_fade_out == 0) g_ff_dropping = true;
++        } else if (g_ff_fade_in) {
++            gain = (int32_t)((FF_FADE - g_ff_fade_in) * 256u / FF_FADE);
++            g_ff_fade_in--;
++        }
++        left = (int16_t)((int32_t)left * gain / 256);
++        right = (int16_t)((int32_t)right * gain / 256);
++    } else {
++        g_ff_dropping = false;
++        g_ff_fade_in = g_ff_fade_out = 0;
++    }
+     (void)enqueue_audio_sample(left, right);
+ }
+ 
+@@ -3128,6 +3474,11 @@ bool gb_platform_test_audio_concurrency(uint32_t frames,
+ 
+ bool gb_platform_init(int scale) {
+     g_benchmark_mode = g_benchmark_mode || env_flag_enabled("GBRECOMP_BENCHMARK");
++    /* GB Solo Legacy : taille de fenêtre choisie dans le lanceur. */
++    if (const char* solo_scale = getenv("GBSOLO_WINDOW_SCALE")) {
++        const int s = atoi(solo_scale);
++        if (s >= 1 && s <= 8) scale = s;
++    }
+     g_scale = scale;
+     if (g_scale < 1) g_scale = 1;
+     if (g_scale > 8) g_scale = 8;
+@@ -3140,7 +3491,7 @@ bool gb_platform_init(int scale) {
+     g_manual_joypad_dpad = 0xFF;
+     g_script_joypad_buttons = 0xFF;
+     g_script_joypad_dpad = 0xFF;
+-    g_fullscreen = platform_default_fullscreen();
++    g_fullscreen = platform_default_fullscreen() || env_flag_enabled("GBSOLO_FULLSCREEN");
+     g_app_suspended = false;
+     g_renderer_reset_pending = false;
+     g_show_overlay = false;
+@@ -3328,6 +3679,18 @@ static bool handle_runtime_event(const SDL_Event* event, GBContext* ctx) {
+         return true;
+     }
+ 
++    {
++        const uint8_t previous_dpad = g_joypad_dpad, previous_buttons = g_joypad_buttons;
++        if (solo_touch_event(event)) {
++            update_effective_joypad_state();
++            if (ctx && input_transition_creates_press(previous_dpad, previous_buttons, g_joypad_dpad,
++                                                      g_joypad_buttons, dpad_selected, buttons_selected)) {
++                request_joypad_interrupt(ctx);
++            }
++            return true;
++        }
++    }
++
+     switch (event->type) {
+         case SDL_APP_WILLENTERBACKGROUND:
+             set_app_suspended(true);
+@@ -3414,6 +3777,16 @@ static bool handle_runtime_event(const SDL_Event* event, GBContext* ctx) {
+                 return true;
+             }
+ 
++            /* GB Solo Legacy : appuyer sur les deux sticks (L3 + R3) ouvre le menu. */
++            if (pressed && g_controller &&
++                (event->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSTICK ||
++                 event->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK) &&
++                SDL_GameControllerGetButton(g_controller, SDL_CONTROLLER_BUTTON_LEFTSTICK) &&
++                SDL_GameControllerGetButton(g_controller, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
++                g_show_menu = true;
++                return true;
++            }
++
+             for (int action = 0; action < GB_INPUT_ACTION_COUNT; action++) {
+                 for (int slot = 0; slot < 2; slot++) {
+                     if (binding_matches_controller_button(g_controller_bindings[action][slot], event->cbutton.button)) {
+@@ -3647,8 +4020,54 @@ void gb_platform_vsync(uint32_t frame_cycles) {
+     const uint64_t gb_frame_cycles = (frame_cycles > 0) ? (uint64_t)frame_cycles : 70224ull;
+     const uint64_t gb_cpu_hz = 4194304;
+     uint64_t freq = SDL_GetPerformanceFrequency();
++    {   /* GB Solo Legacy : tests automatisés, appareil lent simulé (ms par image) */
++        static int slow_ms = -1;
++        if (slow_ms < 0) {
++            const char* e = SDL_getenv("GBSOLO_TEST_SLOW_MS");
++            slow_ms = e ? atoi(e) : 0;
++        }
++        if (slow_ms > 0) SDL_Delay((Uint32)slow_ms);
++    }
+     uint64_t now = SDL_GetPerformanceCounter();
+     uint32_t speed_percent = (uint32_t)effective_speed_percent();
++    /* GB Solo Legacy : en accéléré, son au rythme réel (puce et moteur sonore
++     * ralentis). On divise par la vitesse VRAIMENT atteinte (mesurée toutes les
++     * 0,2 s) : un appareil qui n'arrive pas à tenir x3 / x5 ferait sinon
++     * manquer de son la file (craquements). Petite correction selon le
++     * remplissage de la file pour la garder au niveau de latence. */
++    {
++        static uint64_t meas_t0 = 0, meas_cycles = 0;
++        static double achieved = 100.0;
++        if (speed_percent <= 100u) {
++            meas_t0 = 0;
++            meas_cycles = 0;
++            achieved = 100.0;
++            g_solo_audio_slowdown = 100u;
++        } else {
++            if (meas_t0 == 0) {
++                meas_t0 = now;
++                achieved = (double)speed_percent;
++            }
++            meas_cycles += gb_frame_cycles;
++            if (now - meas_t0 >= freq / 5u) {
++                const double a = (double)meas_cycles * 100.0 * (double)freq /
++                                 ((double)gb_cpu_hz * (double)(now - meas_t0));
++                achieved = achieved * 0.5 + a * 0.5;
++                meas_t0 = now;
++                meas_cycles = 0;
++            }
++            double sd = achieved < (double)speed_percent ? achieved : (double)speed_percent;
++            if (g_audio_started && g_audio_start_threshold > 0) {
++                double err = ((double)audio_ring_fill_samples() - (double)g_audio_start_threshold) /
++                             (double)g_audio_start_threshold;
++                if (err < -1.0) err = -1.0;
++                if (err > 1.0) err = 1.0;
++                sd *= 1.0 + 0.03 * err; /* file trop pleine : produire moins */
++            }
++            if (sd < 100.0) sd = 100.0;
++            g_solo_audio_slowdown = (uint32_t)(sd + 0.5);
++        }
++    }
+     uint64_t frame_ticks_num = (freq * gb_frame_cycles * 100ull) + frame_remainder;
+     uint64_t frame_ticks_den = gb_cpu_hz * (uint64_t)speed_percent;
+     uint64_t frame_ticks = frame_ticks_num / frame_ticks_den;
+@@ -3836,6 +4255,7 @@ static bool savestate_slot_exists(const GBContext* ctx, int slot, std::string* o
+ }
+ 
+ static bool save_savestate_slot(GBContext* ctx, int slot) {
++    if (!GB_SOLO_SAVESTATES_ENABLED) return false;
+     if (!ctx) {
+         set_savestate_status("Save", slot, false, "No active game context");
+         return false;
+@@ -3849,6 +4269,7 @@ static bool save_savestate_slot(GBContext* ctx, int slot) {
+ }
+ 
+ static bool load_savestate_slot(GBContext* ctx, int slot) {
++    if (!GB_SOLO_SAVESTATES_ENABLED) return false;
+     if (!ctx) {
+         set_savestate_status("Load", slot, false, "No active game context");
+         return false;
+@@ -4140,10 +4561,26 @@ void gb_platform_set_launcher_return_enabled(bool enabled) {
+     (void)enabled;
+ }
+ 
++void gb_platform_set_present_hook(GBPlatformPresentHook hook) {
++    (void)hook;
++}
++
++void gb_platform_set_frame_overlay_hook(GBPlatformFrameOverlayHook hook) {
++    (void)hook;
++}
++
++void gb_platform_set_menu_extra_hook(GBPlatformMenuExtraHook hook) {
++    (void)hook;
++}
++
+ GBPlatformExitAction gb_platform_get_exit_action(void) {
+     return GB_PLATFORM_EXIT_QUIT;
+ }
+ 
++void gb_platform_request_exit(GBPlatformExitAction action) {
++    (void)action;
++}
++
+ bool gb_platform_poll_events(GBContext* ctx) {
+     (void)ctx;
+     return true;
+diff --git a/runtime/vendor/imgui/backends/imgui_impl_sdl2.cpp b/runtime/vendor/imgui/backends/imgui_impl_sdl2.cpp
+index 7abeb0e..2f49856 100644
+--- a/runtime/vendor/imgui/backends/imgui_impl_sdl2.cpp
++++ b/runtime/vendor/imgui/backends/imgui_impl_sdl2.cpp
+@@ -678,9 +678,10 @@ static void ImGui_ImplSDL2_UpdateGamepads()
+     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadStart,       SDL_CONTROLLER_BUTTON_START);
+     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadBack,        SDL_CONTROLLER_BUTTON_BACK);
+     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceLeft,    SDL_CONTROLLER_BUTTON_X);              // Xbox X, PS Square
+-    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceRight,   SDL_CONTROLLER_BUTTON_B);              // Xbox B, PS Circle
++    /* GB Solo Legacy: Nintendo layout like the games, right face = A = activate, bottom = B = back */
++    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceRight,   SDL_CONTROLLER_BUTTON_A);
+     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceUp,      SDL_CONTROLLER_BUTTON_Y);              // Xbox Y, PS Triangle
+-    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceDown,    SDL_CONTROLLER_BUTTON_A);              // Xbox A, PS Cross
++    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceDown,    SDL_CONTROLLER_BUTTON_B);
+     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadDpadLeft,    SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadDpadRight,   SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadDpadUp,      SDL_CONTROLLER_BUTTON_DPAD_UP);
