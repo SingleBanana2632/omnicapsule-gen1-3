@@ -105,6 +105,11 @@ pokerecomp-gen1-3 --game <game_id> --save-dir <dir> [options]
 }
 ```
 
+## Documentation
+
+- [docs/CLI_CONTRACT.md](docs/CLI_CONTRACT.md) — Formal build, headless CLI, JSON config, QoL flag, and canonical `.sav` contract for external launchers (`PokeLauncher`, `OpenHome`, `PKHeX.Core`).
+- [docs/UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md) — Pinned upstream SHAs (`GB-Solo-Legacy`, `gb-recompiled`, `gba-recomp`) and procedure for triaging/porting upstream updates.
+
 ## License & Attribution
 
 Licensed under the **MIT License** — see [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md) for complete upstream attribution (`GB-Solo-Legacy`, `gb-recompiled`, `gba-recomp`, `pret`, `stb_image`, `Dear ImGui`, `SDL2`).
