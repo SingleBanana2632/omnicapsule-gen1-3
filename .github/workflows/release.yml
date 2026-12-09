@@ -28,7 +28,7 @@ jobs:
         with: { workspaces: third_party/gba-recomp }
       - name: Portable toolchain (Windows)
         if: runner.os == 'Windows'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: toolchain
           key: toolchain-${{ hashFiles('scripts/setup_toolchain.sh') }}
