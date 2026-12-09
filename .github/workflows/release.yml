@@ -1,0 +1,78 @@
+# Every push to main: ROM-free tool build on Windows + Linux, published as release build-<sha9>.
+# Pull requests (incl. Dependabot submodule bumps) build the same way but publish nothing.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, asset: omnicapsule-gen1-3-windows-x64.zip, exe: .exe }
+          - { os: ubuntu-24.04, asset: omnicapsule-gen1-3-linux-x64.tar.gz, exe: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: third_party/gba-recomp }
+      - name: Portable toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: toolchain
+          key: toolchain-${{ hashFiles('scripts/setup_toolchain.sh') }}
+      - name: Toolchain setup (Windows; runner LLVM must not be used)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: '[ -f toolchain/env.sh ] || bash scripts/setup_toolchain.sh'
+      - name: Toolchain setup (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang libsdl2-dev
+      - name: Build tool (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build.ps1 -ToolOnly -Dist "$env:GITHUB_WORKSPACE/dist"
+      - name: Build tool (Linux)
+        if: runner.os == 'Linux'
+        run: ./scripts/build.sh --tool-only --dist "$GITHUB_WORKSPACE/dist"
+      - name: Check outputs
+        shell: bash
+        run: |
+          for f in "pokerecomp-gen1-3${{ matrix.exe }}" "gba/recomp${{ matrix.exe }}"; do
+            test -f "dist/$f" || { echo "::error::missing dist/$f"; ls -R dist; exit 1; }
+          done
+          ls dist/gba | grep -q gbasolo || { echo "::error::missing gba/gbasolo core"; exit 1; }
+      - name: Package
+        shell: bash
+        run: |
+          a="${{ matrix.asset }}"
+          if [[ "$a" == *.zip ]]; then (cd dist && 7z a -tzip "../$a" . >/dev/null); else tar -czf "$a" -C dist .; fi
+          sha256sum "$a" > "$a.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}*
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tag="build-${GITHUB_SHA::9}"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && { echo "$tag exists"; exit 0; }
+          gh release create "$tag" out/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$tag" \
+            --notes "OmniCapsule Gen 1-3 tool, ROM-free build of $GITHUB_SHA (Windows + Linux x86-64). Games are compiled on your machine from your own ROMs."
