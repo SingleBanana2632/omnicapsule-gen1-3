@@ -17,6 +17,7 @@
 #   --roms-dir <dir>    ROM staging directory to scan (default: ./Roms)
 #   --dist <dir>        Output distribution directory (default: ./dist/pokerecomp-gen1-3)
 #   --dispatcher-only   Build only pokerecomp-gen1-3 dispatcher + gbasolo core (no ROMs)
+#   --tool-only         Build every ROM-free part (translators + dispatcher + core), no ROMs
 #   --no-shaders        Skip downloading optional RetroArch GLSL shader pack
 #   --keep              Keep build/ and toolchain/ caches for fast incremental rebuilds
 #   --clean             Remove build/ before building
@@ -32,6 +33,7 @@ KEEP=1
 CLEAN=0
 NO_SHADERS=0
 DISPATCHER_ONLY=0
+TOOL_ONLY=0
 declare -A FILTER_GAMES=()
 EXPLICIT_ROMS=()
 
@@ -75,12 +77,13 @@ while [[ $# -gt 0 ]]; do
             command -v cygpath >/dev/null && DIST="$(cygpath -u "$DIST")"
             ;;
         --dispatcher-only) DISPATCHER_ONLY=1 ;;
+        --tool-only) DISPATCHER_ONLY=1; TOOL_ONLY=1 ;;
         --no-shaders) NO_SHADERS=1 ;;
         --keep) KEEP=1 ;;
         --no-keep) KEEP=0 ;;
         --clean) CLEAN=1 ;;
         -h|--help)
-            sed -n '2,25p' "${BASH_SOURCE[0]}"
+            sed -n '2,26p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -229,7 +232,7 @@ GEN="$ROOT/build/gen"
 mkdir -p "$GEN"
 GB_GAMES=()
 
-if [[ ${#GB_FOUND[@]} -gt 0 ]]; then
+if [[ ${#GB_FOUND[@]} -gt 0 || $TOOL_ONLY -eq 1 ]]; then
     build_gbrecomp() {
         [[ -f "$GBR/build/build.ninja" ]] || cmake -G Ninja -S "$GBR" -B "$GBR/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
         ninja -C "$GBR/build" gbrecomp >/dev/null
@@ -364,9 +367,10 @@ if [[ ${#GBA_FOUND[@]} -gt 0 || $DISPATCHER_ONLY -eq 1 ]]; then
         for lib in gbasolo.dll libgbasolo.so libgbasolo.dylib; do
             [[ -f "$ROOT/build/cargo-gbasolo/release/$lib" ]] && cp "$ROOT/build/cargo-gbasolo/release/$lib" "$GBA_DIST/"
         done
-        if [[ ${#GBA_FOUND[@]} -gt 0 ]]; then
+        if [[ ${#GBA_FOUND[@]} -gt 0 || $TOOL_ONLY -eq 1 ]]; then
             echo "   Building gba-recomp translator..."
-            (cd "$GBAR" && cargo build --release -p recomp --quiet)
+            # env.sh exports CC=clang (llvm-mingw), which cannot find headers for an MSVC Rust host.
+            (cd "$GBAR" && { if rustc -vV | grep -q 'host:.*msvc'; then unset CC CXX; fi; cargo build --release -p recomp --quiet; })
             for bin in recomp.exe recomp; do
                 [[ -f "$CARGO_TARGET_DIR/release/$bin" ]] && cp "$CARGO_TARGET_DIR/release/$bin" "$GBA_DIST/"
             done

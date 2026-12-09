@@ -6,6 +6,7 @@
     .\build.ps1 -Games "red,crystal,emerald" -NoShaders
     .\build.ps1 -Rom "C:\Roms\PokemonRed.gb"
     .\build.ps1 -DispatcherOnly -NoShaders
+    .\build.ps1 -ToolOnly
 #>
 param(
     [string]$Game = "",
@@ -14,6 +15,7 @@ param(
     [string]$RomsDir = "",
     [string]$Dist = "",
     [switch]$DispatcherOnly,
+    [switch]$ToolOnly,
     [switch]$NoShaders,
     [switch]$Clean,
     [switch]$NoKeep
@@ -30,6 +32,7 @@ foreach ($r in $Rom) { if ($r) { $opts += @("--rom", $r) } }
 if ($RomsDir)        { $opts += @("--roms-dir", $RomsDir) }
 if ($Dist)           { $opts += @("--dist", $Dist) }
 if ($DispatcherOnly) { $opts += "--dispatcher-only" }
+if ($ToolOnly)       { $opts += "--tool-only" }
 if ($NoShaders)      { $opts += "--no-shaders" }
 if ($Clean)          { $opts += "--clean" }
 if ($NoKeep)         { $opts += "--no-keep" }
