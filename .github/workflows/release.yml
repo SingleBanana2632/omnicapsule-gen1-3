@@ -45,7 +45,7 @@ jobs:
         run: ./build.ps1 -ToolOnly -Dist "$env:GITHUB_WORKSPACE/dist"
       - name: Build tool (Linux)
         if: runner.os == 'Linux'
-        run: ./scripts/build.sh --tool-only --dist "$GITHUB_WORKSPACE/dist"
+        run: bash scripts/build.sh --tool-only --dist "$GITHUB_WORKSPACE/dist"
       - name: Check outputs
         shell: bash
         run: |
