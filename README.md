@@ -105,6 +105,10 @@ pokerecomp-gen1-3 --game <game_id> --save-dir <dir> [options]
 }
 ```
 
+## Upstream updates
+
+Dependabot opens a weekly pull request when a submodule (`gb-recompiled`, `gba-recomp`) moves upstream. CI builds it with `patches/*.patch` applied. Green: merge it (that push to `main` publishes a new release build). Red: refresh the failing patch, push to the PR branch, and merge when green.
+
 ## Documentation
 
 - [docs/CLI_CONTRACT.md](docs/CLI_CONTRACT.md) — Formal build, headless CLI, JSON config, QoL flag, and canonical `.sav` contract for external launchers (`PokeLauncher`, `OpenHome`, `PKHeX.Core`).

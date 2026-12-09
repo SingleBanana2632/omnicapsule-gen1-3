@@ -1,0 +1,12 @@
+# Weekly PR per moved submodule (gb-recompiled, gba-recomp). The Release workflow builds it with
+# our patches applied; a red PR means patches/*.patch needs updating before merge.
+version: 2
+updates:
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 2
+    commit-message: { prefix: "deps" }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
