@@ -5,6 +5,7 @@
 /third_party/gb-recompiled/build/
 /third_party/gba-recomp/target/
 /src/gba_core/target/
+/tools/pokerecomp-build/target/
 
 # Never commit copyrighted ROMs, BIOS dumps, or user saves
 /Roms/
