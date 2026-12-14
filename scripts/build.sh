@@ -360,7 +360,8 @@ elif [[ "$(cat "$DIST/shaders/.revision" 2>/dev/null || true)" != "$GLSL_REV" ]]
     zip="$ROOT/build/_dl/glsl-shaders-$GLSL_REV.zip"
     [[ -f "$zip" ]] || curl -fsSL --retry 3 -o "$zip" "https://github.com/libretro/glsl-shaders/archive/$GLSL_REV.zip"
     rm -rf "$ROOT/build/_dl/glsl" && mkdir -p "$ROOT/build/_dl/glsl"
-    unzip -q "$zip" -d "$ROOT/build/_dl/glsl"
+    # cmake is already required; unzip is missing on some Windows hosts (GitHub runners).
+    (cd "$ROOT/build/_dl/glsl" && cmake -E tar xf "$zip")
     mkdir -p "$DIST/shaders"
     cp -r "$ROOT/build/_dl/glsl/glsl-shaders-$GLSL_REV/." "$DIST/shaders/"
     rm -rf "$DIST/shaders/.github" "$DIST/shaders/Makefile" "$DIST/shaders/configure" "$ROOT/build/_dl/glsl"

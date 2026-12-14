@@ -64,7 +64,7 @@ jobs:
           if [ ! -f zig/zig-windows-x86_64-0.13.0/zig.exe ]; then
             curl -fL --retry 3 -o zig.zip https://ziglang.org/download/0.13.0/zig-windows-x86_64-0.13.0.zip
             echo "d859994725ef9402381e557c60bb57497215682e355204d754ee3df75ee3c158  zig.zip" | sha256sum -c -
-            mkdir -p zig && unzip -q zig.zip -d zig && rm zig.zip
+            7z x -ozig zig.zip >/dev/null && rm zig.zip
           fi
       - name: Build the game kit (Windows)
         if: runner.os == 'Windows'
