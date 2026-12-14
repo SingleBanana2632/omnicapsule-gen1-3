@@ -1,6 +1,6 @@
 //! The Gen 1-2 build: gbrecomp, compile every generated file, link.
 
-use crate::gb::{compile_args, link_args, link_to, recipe_args, Compiler};
+use crate::gb::{compile_args, gbrecomp_args, link_args, link_to, recipe_args, Compiler};
 use crate::identify::RomId;
 use crate::kit::Kit;
 use crate::run::run;
@@ -61,9 +61,7 @@ pub fn build(rom: &[u8], found: &RomId, ext: &str, dist: &Path, kit: &Kit, cc: &
     std::fs::write(&staged, rom).map_err(|e| io("copy ROM", e))?;
 
     println!("Translating {id}");
-    let mut args: Vec<String> = [staged.display().to_string(), "-o".into(), gen.display().to_string(),
-        "--output-prefix".into(), id.into(), "--prefixed-symbols".into(), "--no-comments".into(), "-j".into(), "0".into()]
-        .into();
+    let mut args = gbrecomp_args(kit, &staged, &gen, id);
     if found.verified {
         let recipe = kit.dir.join("recipes").join(id);
         args.extend(recipe_args(&recipe, &work.join("recipe"), &sha256_hex(rom), rom.len() as u64)?);

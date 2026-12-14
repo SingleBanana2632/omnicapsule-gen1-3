@@ -47,6 +47,9 @@ cmake -G Ninja -S "$GBR" -B "$ROOT/build/gbrecomp-kit" -DCMAKE_BUILD_TYPE=Releas
 ninja -C "$ROOT/build/gbrecomp-kit" gbrecomp
 exe=""; [[ $WIN -eq 1 ]] && exe=".exe"
 cp "$ROOT/build/gbrecomp-kit/bin/gbrecomp$exe" "$KIT/gbrecomp$exe"
+# gbrecomp copies its runtime source next to what it generates and fails without it.
+cp -r "$GBR/runtime" "$KIT/snapshot"
+cp "$GBR/LICENSE" "$KIT/snapshot/LICENSE"
 
 # --- Static libraries ---------------------------------------------------------
 cc_args=()

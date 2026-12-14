@@ -27,6 +27,9 @@ for f in ('include/gbrt.h', 'runtime/config.h', 'include/hook_config.h', 'includ
           'include/platform_sdl.h', 'src/gb_runner_main.cpp', 'recipes/crystal/args.txt'):
     need(f)
 need('gbrecomp.exe' if win else 'gbrecomp')
+# gbrecomp refuses to run without these; on a user's PC there is no source tree to find them in.
+for f in ('snapshot/include/gbrt.h', 'snapshot/src/gbrt.c', 'snapshot/vendor/imgui/imgui.cpp'):
+    need(f)
 if win:
     exe = open(os.path.join(kit, 'gbrecomp.exe'), 'rb').read()
     for dll in (b'libc++.dll', b'libunwind.dll'):

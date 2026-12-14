@@ -56,6 +56,17 @@ pub fn recipe_args(recipe_dir: &Path, work_dir: &Path, sha256: &str, size: u64) 
         .collect())
 }
 
+/// The arguments every dump gets. gbrecomp insists on a runtime source snapshot.
+pub fn gbrecomp_args(kit: &Kit, rom: &Path, out: &Path, id: &str) -> Vec<String> {
+    let snapshot = kit.dir.join("snapshot").display().to_string();
+    [
+        &rom.display().to_string(), "-o", &out.display().to_string(), "--output-prefix", id,
+        "--prefixed-symbols", "--no-comments", "-j", "0", "--runtime-dir", &snapshot,
+    ]
+    .map(String::from)
+    .into()
+}
+
 pub fn compile_args(kit: &Kit, cc: &Compiler, src: &Path, obj: &Path, include_dirs: &[PathBuf], cxx: bool, game: &str) -> Vec<String> {
     let mut args = cc.prefix(kit, cxx);
     args.extend(if cxx { kit.runner_cflags.clone() } else { kit.game_cflags.clone() });
@@ -124,6 +135,15 @@ mod tests {
         assert!(cxx.contains(&runtime) && !args.contains(&runtime), "runtime is for the runner only");
         let sys = compile_args(&windows_kit(), &Compiler::System, &src, Path::new("x.o"), &inc, false, "red");
         assert!(!sys.contains(&"-target".to_string()));
+    }
+
+    #[test]
+    fn gbrecomp_is_pointed_at_the_runtime_in_the_kit() {
+        let args = gbrecomp_args(&windows_kit(), Path::new("C:/a b/red.gb"), Path::new("gen"), "red");
+        assert_eq!(&args[..3], ["C:/a b/red.gb", "-o", "gen"]);
+        let at = args.iter().position(|a| a == "--runtime-dir").expect("--runtime-dir");
+        assert_eq!(PathBuf::from(&args[at + 1]), PathBuf::from("C:/a b/kit").join("snapshot"));
+        assert!(args.contains(&"--prefixed-symbols".to_string()));
     }
 
     #[test]
