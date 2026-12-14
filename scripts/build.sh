@@ -307,6 +307,11 @@ if [[ ${#GBA_FOUND[@]} -gt 0 || $DISPATCHER_ONLY -eq 1 ]]; then
                 (cd "$GBAR" && git apply --whitespace=nowarn "$ROOT/patches/gba-recomp.patch")
             fi
         fi
+        # S-3511A clock: data bytes are LSB-first (Ruby/Sapphire/Emerald otherwise say the battery has run dry).
+        if ! grep -q "LSB-first whatever order the command came in" "$GBAR/crates/gba-core/src/rtc.rs" 2>/dev/null; then
+            echo "   Applying patches/gba-recomp-rtc.patch"
+            (cd "$GBAR" && git apply --whitespace=nowarn "$ROOT/patches/gba-recomp-rtc.patch")
+        fi
         GBA_DIST="$DIST/gba"
         mkdir -p "$GBA_DIST/roms" "$GBA_DIST/cache"
         export CARGO_TARGET_DIR="$ROOT/build/cargo"

@@ -1,0 +1,220 @@
+diff --git a/crates/gba-core/src/rtc.rs b/crates/gba-core/src/rtc.rs
+index 707030c..fa8c501 100644
+--- a/crates/gba-core/src/rtc.rs
++++ b/crates/gba-core/src/rtc.rs
+@@ -14,8 +14,10 @@
+ //!   bit0 = SCK (serial clock)   bit1 = SIO (bidirectional data)   bit2 = CS
+ //!
+ //! A transaction runs while CS is high: the host clocks one command byte in,
+-//! then clocks the register's data bytes in (write) or out (read), MSB- or
+-//! LSB-first as auto-detected from the command's fixed `0110` nibble.
++//! then clocks the register's data bytes in (write) or out (read). The
++//! command's bit order is auto-detected from its fixed `0110` nibble; data
++//! bytes are always LSB-first, as on the S-3511A (the Seiko library sends
++//! the command MSB-first and the data LSB-first).
+ //!
+ //! Command byte: `0110` (bits 7-4) | register (bits 3-1) | R/W (bit0, 1=read).
+ //! Registers used by clock games:
+@@ -83,7 +85,6 @@ pub struct Rtc {
+     /// Data bytes being shifted out (read) or in (write).
+     buffer: [u8; 7],
+     reg: u8,
+-    lsb_first: bool,
+ 
+     /// Status/control register (bit6 = 24-hour mode, bit7 = power-lost).
+     control: u8,
+@@ -113,7 +114,6 @@ impl Rtc {
+             buflen: 0,
+             buffer: [0; 7],
+             reg: 0,
+-            lsb_first: false,
+             // Power OK (bit7=0): trust the host clock immediately, no
+             // "set the time" prompt. 24-hour mode left for the game to set.
+             control: 0,
+@@ -222,14 +222,10 @@ impl Rtc {
+         }
+     }
+ 
+-    /// Bit position within the current data byte for this clock, honouring
+-    /// the auto-detected transfer order.
++    /// Bit position within the current data byte for this clock: data is
++    /// LSB-first whatever order the command came in.
+     fn bit_pos(&self) -> u8 {
+-        if self.lsb_first {
+-            self.nbits
+-        } else {
+-            7 - self.nbits
+-        }
++        self.nbits
+     }
+ 
+     fn advance_byte(&mut self, committing: bool) {
+@@ -244,7 +240,7 @@ impl Rtc {
+     }
+ 
+     fn decode_command(&mut self) {
+-        // The fixed `0110` nibble tells us the bit order: as received it sits
++        // The fixed `0110` nibble tells us the command's bit order: as received it sits
+         // in the high nibble for MSB-first transfers, in the (reversed) high
+         // nibble for LSB-first ones.
+         let (cmd, lsb) = if self.cmd_acc >> 4 == 0b0110 {
+@@ -252,7 +248,6 @@ impl Rtc {
+         } else {
+             (self.cmd_acc.reverse_bits(), true)
+         };
+-        self.lsb_first = lsb;
+         self.reg = (cmd >> 1) & 0x07;
+         let read = cmd & 1 != 0;
+         self.nbits = 0;
+@@ -467,46 +462,59 @@ mod tests {
+         assert_eq!(encode_hour(0, false), 0x12);
+     }
+ 
+-    /// Drive the serial pins the way the SDK library does and read the date
+-    /// back out, MSB-first. Proves the command decode, bit clocking and BCD
+-    /// packing line up end to end.
+-    #[test]
+-    fn datetime_read_over_serial() {
+-        const SCK: u8 = 0b001;
+-        const SIO: u8 = 0b010;
+-        const CS: u8 = 0b100;
++    const SCK: u8 = 0b001;
++    const SIO: u8 = 0b010;
++    const CS: u8 = 0b100;
+ 
++    /// A port with readback on, all three pins driven by the GBA, CS raised.
++    fn open() -> Rtc {
+         let mut rtc = Rtc::new();
+-        // Enable readback, set direction: SCK, SIO, CS as outputs initially.
+         rtc.write(0xC8, 1);
+         rtc.write(0xC6, 0b0111);
+-        // Raise CS to open a transaction.
+         rtc.write(0xC4, CS);
++        rtc
++    }
+ 
+-        // Clock in the datetime-read command 0x65 (0110_0101), MSB-first.
+-        let send_bit = |rtc: &mut Rtc, bit: u8| {
+-            let s = if bit != 0 { SIO } else { 0 };
+-            rtc.write(0xC4, CS | s); // SCK low
+-            rtc.write(0xC4, CS | s | SCK); // SCK high -> sampled
+-        };
++    fn send_bit(rtc: &mut Rtc, bit: u8) {
++        let s = if bit != 0 { SIO } else { 0 };
++        rtc.write(0xC4, CS | s); // SCK low
++        rtc.write(0xC4, CS | s | SCK); // SCK high -> sampled
++    }
++
++    /// The Seiko library (`siirtc.c`) sends the command byte MSB-first...
++    fn send_command(rtc: &mut Rtc, cmd: u8) {
+         for i in (0..8).rev() {
+-            send_bit(&mut rtc, (0x65 >> i) & 1);
++            send_bit(rtc, (cmd >> i) & 1);
++        }
++    }
++
++    /// ...and every data byte LSB-first, in both directions.
++    fn send_data(rtc: &mut Rtc, val: u8) {
++        for i in 0..8 {
++            send_bit(rtc, (val >> i) & 1);
+         }
++    }
+ 
+-        // Switch SIO to input and clock out 7 bytes.
+-        rtc.write(0xC6, 0b0101);
+-        let mut bytes = [0u8; 7];
+-        for byte in bytes.iter_mut() {
+-            let mut v = 0u8;
+-            for _ in 0..8 {
+-                rtc.write(0xC4, CS); // SCK low
+-                rtc.write(0xC4, CS | SCK); // SCK high -> chip presents bit
+-                let sio = (rtc.read(0xC4) >> 1) & 1;
+-                v = (v << 1) | sio; // MSB-first
+-            }
+-            *byte = v;
++    fn read_data(rtc: &mut Rtc) -> u8 {
++        let mut v = 0u8;
++        for i in 0..8 {
++            rtc.write(0xC4, CS); // SCK low
++            rtc.write(0xC4, CS | SCK); // SCK high -> chip presents bit
++            v |= ((rtc.read(0xC4) >> 1) & 1) << i;
+         }
+-        rtc.write(0xC4, 0); // drop CS
++        v
++    }
++
++    /// Reading the date the way Pokemon Ruby/Sapphire/Emerald do yields valid
++    /// BCD. (Bit-reversed bytes, e.g. month 0x12 read as 0x48, make the game
++    /// report "The internal battery has run dry".)
++    #[test]
++    fn datetime_read_over_serial() {
++        let mut rtc = open();
++        send_command(&mut rtc, 0x65); // 0110_010_1: date+time, read
++        rtc.write(0xC6, 0b0101); // SIO becomes an input
++        let bytes: Vec<u8> = (0..7).map(|_| read_data(&mut rtc)).collect();
++        rtc.write(0xC4, 0);
+ 
+         let now = hostclock::now_local();
+         assert_eq!(bytes[0], bcd((now.year.rem_euclid(100)) as u8));
+@@ -515,35 +523,39 @@ mod tests {
+         assert_eq!(unbcd(bytes[5]), now.min);
+     }
+ 
++    /// The boot sequence's status write (24-hour mode) lands as written, so
++    /// hours are then reported in 24-hour form.
++    #[test]
++    fn status_write_sets_24_hour_mode() {
++        let mut rtc = open();
++        send_command(&mut rtc, 0x62); // 0110_001_0: status, write
++        send_data(&mut rtc, 0x40);
++        rtc.write(0xC4, 0);
++        assert_eq!(rtc.control, 0x40);
++
++        rtc.write(0xC4, CS);
++        send_command(&mut rtc, 0x63); // status, read
++        rtc.write(0xC6, 0b0101);
++        assert_eq!(read_data(&mut rtc), 0x40);
++    }
++
+     /// Writing the clock, then reading it back, returns what was set.
+     #[test]
+     fn set_then_read_clock() {
+-        const SCK: u8 = 0b001;
+-        const SIO: u8 = 0b010;
+-        const CS: u8 = 0b100;
+-        let mut rtc = Rtc::new();
+-        rtc.write(0xC8, 1);
+-        rtc.write(0xC6, 0b0111);
+-        rtc.write(0xC4, CS);
++        let mut rtc = open();
++        send_command(&mut rtc, 0x62);
++        send_data(&mut rtc, 0x40); // 24-hour mode
++        rtc.write(0xC4, 0);
+ 
+-        let send_byte = |rtc: &mut Rtc, val: u8| {
+-            for i in (0..8).rev() {
+-                let s = if (val >> i) & 1 != 0 { SIO } else { 0 };
+-                rtc.write(0xC4, CS | s);
+-                rtc.write(0xC4, CS | s | SCK);
+-            }
+-        };
+-        // Command 0x64 = datetime write, then 7 BCD bytes for 2030-12-25
+-        // 08:09:10, Wednesday(3), 24-hour mode already implied by hour byte.
+-        send_byte(&mut rtc, 0x64);
+-        let want = [bcd(30), bcd(12), bcd(25), 3, bcd(8), bcd(9), bcd(10)];
+-        for b in want {
+-            send_byte(&mut rtc, b);
++        rtc.write(0xC4, CS);
++        send_command(&mut rtc, 0x64); // date+time, write
++        // 2030-12-25 08:09:10, Wednesday(3).
++        for b in [bcd(30), bcd(12), bcd(25), 3, bcd(8), bcd(9), bcd(10)] {
++            send_data(&mut rtc, b);
+         }
+         rtc.write(0xC4, 0);
+ 
+-        // It tracks real time from the set point; the date must read back
+-        // identically (seconds may have advanced, so don't check those).
++        // It tracks real time from the set point; seconds may have advanced.
+         assert_eq!(rtc.now().year, 2030);
+         assert_eq!(rtc.now().month, 12);
+         assert_eq!(rtc.now().day, 25);
