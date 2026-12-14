@@ -118,3 +118,11 @@ Dependabot opens a weekly pull request when a submodule (`gb-recompiled`, `gba-r
 
 Licensed under the **MIT License** — see [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md) for complete upstream attribution (`GB-Solo-Legacy`, `gb-recompiled`, `gba-recomp`, `pret`, `stb_image`, `Dear ImGui`, `SDL2`).
 
+## Release game kit
+
+Each release also carries what is needed to build a game on the user's PC without this
+source tree: `pokerecomp-build --rom <rom> --dist <release folder> [--cc-dir <dir with zig>]`,
+with `kit/` (recipe files, headers, prebuilt libraries, `gbrecomp`). On Windows it needs
+only Zig 0.13.0; on Linux the system `cc`/`c++` and SDL2. CI builds it with
+`scripts/build_kit.sh`.
+
