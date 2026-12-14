@@ -62,6 +62,9 @@ pub fn compile_args(kit: &Kit, cc: &Compiler, src: &Path, obj: &Path, include_di
     args.extend(kit.defines.iter().map(|d| format!("-D{d}")));
     if cxx {
         args.push(format!("-DPOKERECOMP_GAME_PREFIX={game}"));
+        for dir in &kit.runner_includes {
+            args.extend(["-I".to_string(), kit.dir.join(dir).display().to_string()]);
+        }
     }
     for dir in include_dirs {
         args.extend(["-I".to_string(), dir.display().to_string()]);
@@ -117,6 +120,8 @@ mod tests {
         assert_eq!(cxx[0], "c++");
         assert!(cxx.contains(&"-DPOKERECOMP_GAME_PREFIX=red".to_string()));
         assert!(cxx.contains(&"-std=gnu++20".to_string()));
+        let runtime = PathBuf::from("C:/a b/kit").join("runtime").display().to_string();
+        assert!(cxx.contains(&runtime) && !args.contains(&runtime), "runtime is for the runner only");
         let sys = compile_args(&windows_kit(), &Compiler::System, &src, Path::new("x.o"), &inc, false, "red");
         assert!(!sys.contains(&"-target".to_string()));
     }

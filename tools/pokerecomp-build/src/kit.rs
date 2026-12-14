@@ -9,6 +9,9 @@ pub struct Kit {
     pub target: Option<String>,
     pub defines: Vec<String>,
     pub includes: Vec<String>,
+    /// Extra include dirs for the C++ runner only.
+    #[serde(default)]
+    pub runner_includes: Vec<String>,
     pub game_cflags: Vec<String>,
     pub runner_cflags: Vec<String>,
     pub libs: Vec<String>,
@@ -49,6 +52,7 @@ pub mod tests {
             target: Some("x86_64-windows-gnu".into()),
             defines: vec!["GB_HAS_SDL2".into(), "GBRT_ENABLE_NATIVE_PATCHES".into()],
             includes: vec!["include".into()],
+            runner_includes: vec!["runtime".into()],
             game_cflags: vec!["-O1".into()],
             runner_cflags: vec!["-O3".into(), "-std=gnu++20".into()],
             libs: vec!["lib/libgbrt.a".into()],

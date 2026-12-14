@@ -37,7 +37,9 @@ def main():
     for d in include_dirs:
         if 'sdl2' in d.lower():
             continue  # SDL2 is copied separately (Windows) or comes from the system (Linux)
-        merge_headers(d, os.path.join(kit, 'include'))
+        # src/runtime keeps its own folder: hook_config.h includes "../runtime/config.h".
+        folder = 'runtime' if d.replace('\\', '/').endswith('src/runtime') else 'include'
+        merge_headers(d, os.path.join(kit, folder))
 
     libs = []
     for path in flags['libs']:
@@ -53,9 +55,13 @@ def main():
         'zig': zig if windows else None,
         'target': 'x86_64-windows-gnu' if windows else None,
         'defines': sorted({d for d in flags['defines'].split(';') if d}),
-        'includes': ['include', 'sdl2/include/SDL2', 'sdl2/include'] if windows else ['include'],
-        'game_cflags': ['-O1', '-w', '-DNDEBUG'] + no_ubsan,
-        'runner_cflags': ['-O3', '-DNDEBUG', '-w', '-std=gnu++20'] + no_ubsan,
+        'includes': ['include'] + (['sdl2/include/SDL2', 'sdl2/include'] if windows else []),
+        # Only the C++ runner: runtime/process.h would hide <process.h> from the C files.
+        'runner_includes': ['runtime'],
+        # -O0: the translated ROM is hundreds of MB of C, and Zig runs -O1 as -O2 (minutes per
+        # file). -g0: Zig emits debug info by default.
+        'game_cflags': ['-O0', '-g0', '-w', '-DNDEBUG'] + no_ubsan,
+        'runner_cflags': ['-O3', '-g0', '-DNDEBUG', '-w', '-std=gnu++20'] + no_ubsan,
         'libs': libs,
         'system_libs': WINDOWS_SYSTEM_LIBS if windows else LINUX_SYSTEM_LIBS,
         'ldflags': ['-static', '-s', '-Wl,--gc-sections', '-mwindows'] if windows else ['-Wl,--gc-sections'],

@@ -7,6 +7,7 @@ mod gba;
 mod identify;
 mod kit;
 mod run;
+mod shim;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -78,15 +79,18 @@ fn build() -> Result<(), Failure> {
     let ext = args.rom.extension().and_then(|e| e.to_str()).unwrap_or_default();
     let found = identify::identify(&rom, ext)
         .ok_or_else(|| Failure::Refused(format!("unsupported ROM: {}", args.rom.display())))?;
-    if found.gen3 {
-        return gba::build(&args.rom, &args.dist, found.id).map_err(Failure::Build);
-    }
     let kit = kit::Kit::load(&args.dist).map_err(Failure::Refused)?;
     let cc = compiler(&kit, &args)?;
+    if found.gen3 {
+        return gba::build(&args.rom, &args.dist, found.id, &kit, &cc).map_err(Failure::Build);
+    }
     gb_build::build(&rom, &found, ext, &args.dist, &kit, &cc).map_err(Failure::Build)
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = shim::run_if_asked() {
+        return ExitCode::from(code);
+    }
     match build() {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {

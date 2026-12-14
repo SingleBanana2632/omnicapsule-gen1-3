@@ -1,9 +1,12 @@
-//! Gen 3: the release's `gba/recomp` translates the ROM with its own C compiler.
+//! Gen 3: the release's `gba/recomp` translates the ROM; it needs a C compiler to do it.
 
+use crate::gb::Compiler;
+use crate::kit::Kit;
+use crate::shim;
 use std::path::Path;
 use std::process::Command;
 
-pub fn build(rom: &Path, dist: &Path, id: &str) -> Result<(), String> {
+pub fn build(rom: &Path, dist: &Path, id: &str, kit: &Kit, cc: &Compiler) -> Result<(), String> {
     let gba = dist.join("gba");
     let recomp = gba.join(format!("recomp{}", std::env::consts::EXE_SUFFIX));
     let cache = gba.join("cache");
@@ -13,7 +16,15 @@ pub fn build(rom: &Path, dist: &Path, id: &str) -> Result<(), String> {
     }
     println!("[1/2] Translating {id}");
     // Output goes straight through so its progress is visible.
-    let status = Command::new(&recomp)
+    let mut cmd = Command::new(&recomp);
+    // On Windows the PC has no C compiler: recomp gets this program, which calls Zig.
+    if let Compiler::Zig(zig) = cc {
+        let me = std::env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
+        cmd.env("GBA_RECOMP_CC", me)
+            .env(shim::ZIG, zig)
+            .env(shim::TARGET, kit.target.as_deref().unwrap_or_default());
+    }
+    let status = cmd
         .arg("prepare")
         .arg(rom)
         .env("GBA_RECOMP_CACHE", &cache)
