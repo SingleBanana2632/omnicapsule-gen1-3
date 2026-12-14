@@ -19,10 +19,12 @@ fetch "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.
 fetch "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-mingw.zip"
 
 cd "$TC"
-[[ -d llvm-mingw ]] || { unzip -q "_dl/$LLVM.zip"; mv "$LLVM" llvm-mingw; }
-[[ -d cmake ]] || { unzip -q "_dl/$CMAKE.zip"; mv "$CMAKE" cmake; }
-[[ -f bin/ninja.exe ]] || unzip -q -o _dl/ninja-win.zip -d bin
-[[ -d SDL2 ]] || { unzip -q "_dl/SDL2-devel-2.32.10-mingw.zip"; mv "$SDL" SDL2; }
+# Windows' own tar reads zip files; unzip is not present everywhere.
+unz() { mkdir -p "$2"; "$SYSTEMROOT/System32/tar.exe" -xf "$1" -C "$2"; }
+[[ -d llvm-mingw ]] || { unz "_dl/$LLVM.zip" .; mv "$LLVM" llvm-mingw; }
+[[ -d cmake ]] || { unz "_dl/$CMAKE.zip" .; mv "$CMAKE" cmake; }
+[[ -f bin/ninja.exe ]] || unz _dl/ninja-win.zip bin
+[[ -d SDL2 ]] || { unz "_dl/SDL2-devel-2.32.10-mingw.zip" .; mv "$SDL" SDL2; }
 
 cat > env.sh <<'EOF'
 # Source this file: . toolchain/env.sh

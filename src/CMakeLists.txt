@@ -146,6 +146,16 @@ if(POKERECOMP_BUILD_RUNTIME)
     )
     target_link_libraries(pokerecomp_hooks PUBLIC pokerecomp_runtime gbrt)
 
+    # --- Kit description, read by scripts/build_kit.sh --------------------------
+    # Definitions and include directories are transitive (gbrt, runtime, hooks).
+    # Libraries are in link order. System libraries are listed in build_kit.sh.
+    set(_hooks_defs "$<TARGET_PROPERTY:pokerecomp_hooks,INTERFACE_COMPILE_DEFINITIONS>")
+    set(_hooks_incs "$<TARGET_PROPERTY:pokerecomp_hooks,INTERFACE_INCLUDE_DIRECTORIES>")
+    file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/kit-flags.json CONTENT
+"{\"defines\": \"${_hooks_defs}\",
+ \"includes\": \"${_hooks_incs}\",
+ \"libs\": [\"$<TARGET_FILE:pokerecomp_hooks>\", \"$<TARGET_FILE:pokerecomp_runtime>\", \"$<TARGET_FILE:gbrt>\"]}\n")
+
     # --- Independent per-game Gen 1-2 binaries (bin/pokerecomp-<game>) --------
     foreach(game IN LISTS POKERECOMP_GAMES)
         file(GLOB game_sources
