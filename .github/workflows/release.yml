@@ -31,7 +31,7 @@ jobs:
             tools/omnicapsule-build
       - name: Portable toolchain (Windows)
         if: runner.os == 'Windows'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: toolchain
           key: toolchain-${{ hashFiles('scripts/setup_toolchain.sh') }}
@@ -53,7 +53,7 @@ jobs:
       # its libraries must be built with the same Zig the OmniCapsule launcher downloads.
       - name: Zig cache (Windows)
         if: runner.os == 'Windows'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: zig
           key: zig-windows-x86_64-0.13.0
