@@ -11,7 +11,7 @@ namespace solo {
 
 namespace {
 
-pokerecomp::QolConfig g_qol;
+omnicapsule::QolConfig g_qol;
 bool g_initialized = false;
 std::string g_save_dir = "saves";
 
@@ -31,27 +31,27 @@ int env_int(const char* name, int def_val) {
 void ensure_loaded_from_env() {
     if (g_initialized) return;
     g_initialized = true;
-    g_qol.solo_trade = env_flag("POKERECOMP_QOL_SOLO_TRADE", true);
-    g_qol.pc_rtc = env_flag("POKERECOMP_QOL_PC_RTC", true);
-    g_qol.sound_pace = env_flag("POKERECOMP_QOL_SOUND_PACE", true);
-    g_qol.field_hm = env_flag("POKERECOMP_QOL_FIELD_HM", false);
-    g_qol.caught_indicator = env_flag("POKERECOMP_QOL_CAUGHT", false);
-    g_qol.starters_events = env_flag("POKERECOMP_QOL_STARTERS", false);
-    g_qol.gym_rematches = env_flag("POKERECOMP_QOL_GYMS", false);
-    g_qol.box_switch = env_flag("POKERECOMP_QOL_BOX_SWITCH", false);
-    g_qol.autosave = env_flag("POKERECOMP_QOL_AUTOSAVE", env_flag("GBSOLO_AUTOSAVE", false));
-    g_qol.extended_boxes = env_flag("POKERECOMP_QOL_EXTENDED_BOXES", false);
-    g_qol.shiny_rate = env_int("POKERECOMP_SHINY_RATE", env_int("GBSOLO_SHINY_RATE", 0));
+    g_qol.solo_trade = env_flag("OMNICAPSULE_QOL_SOLO_TRADE", true);
+    g_qol.pc_rtc = env_flag("OMNICAPSULE_QOL_PC_RTC", true);
+    g_qol.sound_pace = env_flag("OMNICAPSULE_QOL_SOUND_PACE", true);
+    g_qol.field_hm = env_flag("OMNICAPSULE_QOL_FIELD_HM", false);
+    g_qol.caught_indicator = env_flag("OMNICAPSULE_QOL_CAUGHT", false);
+    g_qol.starters_events = env_flag("OMNICAPSULE_QOL_STARTERS", false);
+    g_qol.gym_rematches = env_flag("OMNICAPSULE_QOL_GYMS", false);
+    g_qol.box_switch = env_flag("OMNICAPSULE_QOL_BOX_SWITCH", false);
+    g_qol.autosave = env_flag("OMNICAPSULE_QOL_AUTOSAVE", env_flag("GBSOLO_AUTOSAVE", false));
+    g_qol.extended_boxes = env_flag("OMNICAPSULE_QOL_EXTENDED_BOXES", false);
+    g_qol.shiny_rate = env_int("OMNICAPSULE_SHINY_RATE", env_int("GBSOLO_SHINY_RATE", 0));
 }
 
 }  // namespace
 
-void hooks_set_config(const pokerecomp::QolConfig& cfg) {
+void hooks_set_config(const omnicapsule::QolConfig& cfg) {
     g_qol = cfg;
     g_initialized = true;
 }
 
-const pokerecomp::QolConfig& hooks_config() {
+const omnicapsule::QolConfig& hooks_config() {
     ensure_loaded_from_env();
     return g_qol;
 }

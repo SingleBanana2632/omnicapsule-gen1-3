@@ -116,7 +116,7 @@ index cb01b84..5c233a6 100644
          }
      }
  
-+    const char* pc_rtc_env = getenv("POKERECOMP_QOL_PC_RTC");
++    const char* pc_rtc_env = getenv("OMNICAPSULE_QOL_PC_RTC");
 +    const bool pc_rtc_enabled = (!pc_rtc_env || pc_rtc_env[0] != '0');
 +
      if (!loaded) {

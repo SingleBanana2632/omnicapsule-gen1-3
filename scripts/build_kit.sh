@@ -32,7 +32,7 @@ fi
 mkdir -p "$DIST"; DIST="$(cd "$DIST" && pwd)"
 KIT="$DIST/kit"
 BUILD="$ROOT/build/cmake-kit"
-grep -q "POKERECOMP_QOL_PC_RTC" "$GBR/runtime/src/gbrt.c" 2>/dev/null ||
+grep -q "OMNICAPSULE_QOL_PC_RTC" "$GBR/runtime/src/gbrt.c" 2>/dev/null ||
     die "gb-recompiled is not patched; run scripts/build.sh --tool-only first"
 
 # Native path for CMake and the compiler wrappers.
@@ -68,8 +68,8 @@ rm -rf "$BUILD"; mkdir -p "$BUILD"
 # CMake's C++ stdlib probe makes zig write a file named "-" into the current directory.
 cd "$BUILD"
 env -u CC -u CXX cmake -G Ninja -S "$(native "$ROOT/src")" -B "$(native "$BUILD")" -DCMAKE_BUILD_TYPE=Release \
-    "${cc_args[@]}" -DPOKERECOMP_GAMES= -DPOKERECOMP_BUILD_TESTS=OFF -DGBRT_DIR="$(native "$GBR/runtime")" >/dev/null
-ninja -C "$(native "$BUILD")" pokerecomp_hooks pokerecomp_runtime gbrt
+    "${cc_args[@]}" -DOMNICAPSULE_GAMES= -DOMNICAPSULE_BUILD_TESTS=OFF -DGBRT_DIR="$(native "$GBR/runtime")" >/dev/null
+ninja -C "$(native "$BUILD")" omnicapsule_hooks omnicapsule_runtime gbrt
 cd "$ROOT"
 
 # --- Headers, libraries, SDL2, recipes, kit.json ------------------------------

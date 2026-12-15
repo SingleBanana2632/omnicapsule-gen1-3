@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# pokerecomp-gen1-3 — Modular Headless Gen 1-3 Build Script
+# omnicapsule-gen1-3 — Modular Headless Gen 1-3 Build Script
 #
 # Builds individual ROMs, a chosen subset, or all ROMs in Roms/ without
 # forcing a monolithic 11-game relink. Each Gen 1-2 game compiles into its
-# own binary `dist/pokerecomp-gen1-3/bin/pokerecomp-<id>[.exe]` and each
+# own binary `dist/omnicapsule-gen1-3/bin/omnicapsule-<id>[.exe]` and each
 # Gen 3 ROM compiles into its own cached translation dylib. The lightweight
-# `pokerecomp-gen1-3` CLI dispatches seamlessly across all 11 titles.
+# `omnicapsule-gen1-3` CLI dispatches seamlessly across all 11 titles.
 #
 # Usage:
 #   scripts/build.sh [options]
@@ -15,8 +15,8 @@
 #   --games <a,b,c>     Build a comma-separated subset of games
 #   --rom <path>        Build a specific ROM file directly (repeatable; skips Roms/ scan)
 #   --roms-dir <dir>    ROM staging directory to scan (default: ./Roms)
-#   --dist <dir>        Output distribution directory (default: ./dist/pokerecomp-gen1-3)
-#   --dispatcher-only   Build only pokerecomp-gen1-3 dispatcher + gbasolo core (no ROMs)
+#   --dist <dir>        Output distribution directory (default: ./dist/omnicapsule-gen1-3)
+#   --dispatcher-only   Build only omnicapsule-gen1-3 dispatcher + gbasolo core (no ROMs)
 #   --tool-only         Build every ROM-free part (translators + dispatcher + core), no ROMs
 #   --no-shaders        Skip downloading optional RetroArch GLSL shader pack
 #   --keep              Keep build/ and toolchain/ caches for fast incremental rebuilds
@@ -27,7 +27,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-DIST="${POKERECOMP_DIST:-$ROOT/dist/pokerecomp-gen1-3}"
+DIST="${OMNICAPSULE_DIST:-$ROOT/dist/omnicapsule-gen1-3}"
 ROMS_DIR="$ROOT/Roms"
 KEEP=1
 CLEAN=0
@@ -118,7 +118,7 @@ GBAR="$ROOT/third_party/gba-recomp"
 # --- 2. Patch & build gbrecomp -----------------------------------------------
 step "2/6" "Preparing gb-recompiled"
 PATCH_GB="$ROOT/patches/gb-recompiled.patch"
-if ! grep -q "POKERECOMP_QOL_PC_RTC" "$GBR/runtime/src/gbrt.c" 2>/dev/null; then
+if ! grep -q "OMNICAPSULE_QOL_PC_RTC" "$GBR/runtime/src/gbrt.c" 2>/dev/null; then
     if ! grep -q "prefixed-symbols" "$GBR/recompiler/src/main.cpp" 2>/dev/null; then
         echo "   Applying patches/gb-recompiled.patch"
         (cd "$GBR" && git apply --whitespace=nowarn "$PATCH_GB")
@@ -273,22 +273,22 @@ BUILD="$ROOT/build/cmake"
 GAMES_LIST="$(IFS=';'; echo "${GB_GAMES[*]}")"
 configure_cmake() {
     cmake -G Ninja -S "$ROOT/src" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release \
-        -DPOKERECOMP_GEN_DIR="$GEN" -DPOKERECOMP_GAMES="$GAMES_LIST" -DGBRT_DIR="$GBR/runtime" >/dev/null
+        -DOMNICAPSULE_GEN_DIR="$GEN" -DOMNICAPSULE_GAMES="$GAMES_LIST" -DGBRT_DIR="$GBR/runtime" >/dev/null
 }
 if ! configure_cmake 2>/dev/null; then
     rm -rf "$BUILD"
     configure_cmake
 fi
 
-TARGETS=(pokerecomp-gen1-3 pokerecomp_hooks pokerecomp_tests)
-for g in "${GB_GAMES[@]}"; do TARGETS+=("pokerecomp-$g"); done
+TARGETS=(omnicapsule-gen1-3 omnicapsule_hooks omnicapsule_tests)
+for g in "${GB_GAMES[@]}"; do TARGETS+=("omnicapsule-$g"); done
 ninja -C "$BUILD" "${TARGETS[@]}"
 
 mkdir -p "$DIST/bin" "$DIST/saves"
 for ext in "" ".exe"; do
-    [[ -f "$BUILD/pokerecomp-gen1-3$ext" ]] && cp "$BUILD/pokerecomp-gen1-3$ext" "$DIST/"
+    [[ -f "$BUILD/omnicapsule-gen1-3$ext" ]] && cp "$BUILD/omnicapsule-gen1-3$ext" "$DIST/"
     for g in "${GB_GAMES[@]}"; do
-        [[ -f "$BUILD/bin/pokerecomp-$g$ext" ]] && cp "$BUILD/bin/pokerecomp-$g$ext" "$DIST/bin/"
+        [[ -f "$BUILD/bin/omnicapsule-$g$ext" ]] && cp "$BUILD/bin/omnicapsule-$g$ext" "$DIST/bin/"
     done
 done
 if [[ -n "${CMAKE_PREFIX_PATH:-}" && -f "$CMAKE_PREFIX_PATH/bin/SDL2.dll" ]]; then
@@ -301,7 +301,7 @@ if [[ ${#GBA_FOUND[@]} -gt 0 || $DISPATCHER_ONLY -eq 1 ]]; then
     if ! command -v cargo >/dev/null; then
         echo "   Rust (cargo) not found; skipping Gen 3 build."
     else
-        if ! grep -q "POKERECOMP_SAV_PATH" "$GBAR/crates/recomp/src/play.rs" 2>/dev/null; then
+        if ! grep -q "OMNICAPSULE_SAV_PATH" "$GBAR/crates/recomp/src/play.rs" 2>/dev/null; then
             if ! grep -q "GBA_RECOMP_CACHE" "$GBAR/crates/recomp/src/main.rs" 2>/dev/null; then
                 echo "   Applying patches/gba-recomp.patch"
                 (cd "$GBAR" && git apply --whitespace=nowarn "$ROOT/patches/gba-recomp.patch")

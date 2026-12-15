@@ -1,5 +1,5 @@
 /*
- * pokerecomp-gen1-3 — Desktop SDL2 + OpenGL Shader GBA player shell.
+ * omnicapsule-gen1-3 — Desktop SDL2 + OpenGL Shader GBA player shell.
  * Drives libgbasolo (gba-recomp + HLE BIOS + Gen 3 solo hooks) frame-by-frame.
  * Derived from GB-Solo-Legacy (MIT, Copyright (c) 2026 starlyner-boop).
  */
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace pokerecomp {
+namespace omnicapsule {
 
 struct GbaLaunch {
     std::string game_id;
@@ -26,5 +26,5 @@ struct GbaLaunch {
 /* Runs the GBA game until window close or Quit. Returns false + error on failure. */
 bool gba_player_run(const GbaLaunch& g, const RuntimeConfig& cfg, std::string* error);
 
-}  // namespace pokerecomp
+}  // namespace omnicapsule
 

@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace pokerecomp {
+namespace omnicapsule {
 
 enum Action {
     ACT_A,
@@ -87,5 +87,5 @@ std::string canonical_game_id(const std::string& id);
 const char* game_display_title(const std::string& id);
 std::vector<std::string> all_supported_game_ids();
 
-}  // namespace pokerecomp
+}  // namespace omnicapsule
 

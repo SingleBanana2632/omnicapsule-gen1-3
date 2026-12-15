@@ -1,4 +1,4 @@
-# pokerecomp-gen1-3
+# omnicapsule-gen1-3
 
 A clean, stripped-down, MIT-licensed **headless Gen 1–3 static recompilation runtime** derived from [`starlyner-boop/GB-Solo-Legacy`](https://github.com/starlyner-boop/GB-Solo-Legacy) (MIT), [`arcanite24/gb-recompiled`](https://github.com/arcanite24/gb-recompiled) (MIT), and [`JRickey/gba-recomp`](https://github.com/JRickey/gba-recomp) (MIT / Apache-2.0).
 
@@ -15,8 +15,8 @@ Designed as a pure CLI-driven native game runtime for external launchers such as
 ## Key Features
 
 - **Per-Game Build Ergonomics (No 11-Game Monolithic Relink):**
-  - Gen 1–2 games compile into independent per-game executables (`dist/pokerecomp-gen1-3/bin/pokerecomp-<game>`), sharing precompiled `gbrt`, `pokerecomp_runtime`, and `pokerecomp_hooks` static libraries.
-  - Gen 3 games compile into per-ROM cached translation libraries (`dist/pokerecomp-gen1-3/gba/cache/t5/<sha256>.dll|so`) played by `pokerecomp-gen1-3` via `gba/gbasolo`.
+  - Gen 1–2 games compile into independent per-game executables (`dist/omnicapsule-gen1-3/bin/omnicapsule-<game>`), sharing precompiled `gbrt`, `omnicapsule_runtime`, and `omnicapsule_hooks` static libraries.
+  - Gen 3 games compile into per-ROM cached translation libraries (`dist/omnicapsule-gen1-3/gba/cache/t5/<sha256>.dll|so`) played by `omnicapsule-gen1-3` via `gba/gbasolo`.
   - Build a single ROM, a subset, or a whole `Roms/` directory incrementally.
 - **Standard Raw Battery Saves (OpenHome & PKHeX.Core Compatible):**
   - Gen 1–2: standard 32 KB `<save_dir>/<game_id>.sav` (Gen 1 extended `.boxes` sidecar is **off by default** and opt-in via `--qol +extended_boxes`).
@@ -60,7 +60,7 @@ Designed as a pure CLI-driven native game runtime for external launchers such as
 ## Headless CLI Usage
 
 ```bash
-pokerecomp-gen1-3 --game <game_id> --save-dir <dir> [options]
+omnicapsule-gen1-3 --game <game_id> --save-dir <dir> [options]
 ```
 
 | Flag | Description |
@@ -121,7 +121,7 @@ Licensed under the **MIT License** — see [LICENSE](LICENSE) and [CREDITS.md](C
 ## Release game kit
 
 Each release also carries what is needed to build a game on the user's PC without this
-source tree: `pokerecomp-build --rom <rom> --dist <release folder> [--cc-dir <dir with zig>]`,
+source tree: `omnicapsule-build --rom <rom> --dist <release folder> [--cc-dir <dir with zig>]`,
 with `kit/` (recipe files, headers, prebuilt libraries, `gbrecomp`). On Windows it needs
 only Zig 0.13.0; on Linux the system `cc`/`c++` and SDL2. CI builds it with
 `scripts/build_kit.sh`.

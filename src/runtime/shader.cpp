@@ -191,7 +191,7 @@ std::string g_selected;
 std::string g_error;
 
 std::string root() {
-    if (const char* env_dir = std::getenv("POKERECOMP_SHADERS_DIR"); env_dir && env_dir[0]) {
+    if (const char* env_dir = std::getenv("OMNICAPSULE_SHADERS_DIR"); env_dir && env_dir[0]) {
         return fs::path(env_dir).lexically_normal().generic_string();
     }
     char* base = SDL_GetBasePath();

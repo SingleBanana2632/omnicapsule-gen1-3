@@ -24,10 +24,10 @@ static int g_passed = 0;
     } while (0)
 
 static int test_cli_and_qol_defaults() {
-    pokerecomp::RuntimeConfig cfg;
+    omnicapsule::RuntimeConfig cfg;
     std::string err;
     char* argv[] = {
-        (char*)"pokerecomp-gen1-3",
+        (char*)"omnicapsule-gen1-3",
         (char*)"--game", (char*)"fire-red",
         (char*)"--save-dir", (char*)"/tmp/saves",
         (char*)"--shader", (char*)"handheld/lcd3x.glslp",
@@ -36,7 +36,7 @@ static int test_cli_and_qol_defaults() {
         (char*)"--shiny-rate", (char*)"512",
         (char*)"--qol", (char*)"field_hm,caught_indicator,starters_events",
     };
-    CHECK(pokerecomp::config_parse_cli((int)(sizeof(argv) / sizeof(argv[0])), argv, &cfg, &err));
+    CHECK(omnicapsule::config_parse_cli((int)(sizeof(argv) / sizeof(argv[0])), argv, &cfg, &err));
     CHECK(cfg.game_id == "firered");
     CHECK(cfg.save_dir == "/tmp/saves");
     CHECK(cfg.shader == "handheld/lcd3x.glslp");
@@ -56,7 +56,7 @@ static int test_cli_and_qol_defaults() {
 }
 
 static int test_json_config_and_cli_override() {
-    const fs::path tmp = fs::temp_directory_path() / "pokerecomp_test_cfg.json";
+    const fs::path tmp = fs::temp_directory_path() / "omnicapsule_test_cfg.json";
     {
         std::ofstream out(tmp, std::ios::trunc);
         out << R"({
@@ -77,17 +77,17 @@ static int test_json_config_and_cli_override() {
         })";
     }
 
-    pokerecomp::RuntimeConfig cfg;
+    omnicapsule::RuntimeConfig cfg;
     std::string err;
     const std::string cfg_str = tmp.string();
     char* argv[] = {
-        (char*)"pokerecomp-gen1-3",
+        (char*)"omnicapsule-gen1-3",
         (char*)"--config", const_cast<char*>(cfg_str.c_str()),
         (char*)"--windowed",
         (char*)"--qol", (char*)"-field_hm,+extended_boxes",
         (char*)"--no-pc-rtc",
     };
-    const bool ok = pokerecomp::config_parse_cli((int)(sizeof(argv) / sizeof(argv[0])), argv, &cfg, &err);
+    const bool ok = omnicapsule::config_parse_cli((int)(sizeof(argv) / sizeof(argv[0])), argv, &cfg, &err);
     std::error_code ec;
     fs::remove(tmp, ec);
 
@@ -109,18 +109,18 @@ static int test_json_config_and_cli_override() {
 }
 
 static int test_qol_none_and_all() {
-    pokerecomp::QolConfig q;
+    omnicapsule::QolConfig q;
     std::string err;
-    CHECK(pokerecomp::config_apply_qol_spec("all", &q, &err));
+    CHECK(omnicapsule::config_apply_qol_spec("all", &q, &err));
     CHECK(q.solo_trade && q.field_hm && q.caught_indicator && q.starters_events && q.gym_rematches && q.box_switch);
     /* "all" still keeps extended_boxes OFF so Gen 1 saves remain standard 32 KB .sav */
     CHECK(!q.extended_boxes);
 
-    CHECK(pokerecomp::config_apply_qol_spec("none", &q, &err));
+    CHECK(omnicapsule::config_apply_qol_spec("none", &q, &err));
     CHECK(!q.solo_trade && !q.field_hm && !q.caught_indicator && !q.starters_events && !q.gym_rematches &&
           !q.box_switch && !q.autosave && !q.extended_boxes && q.shiny_rate == 0);
 
-    CHECK(!pokerecomp::config_apply_qol_spec("nonexistent_flag", &q, &err));
+    CHECK(!omnicapsule::config_apply_qol_spec("nonexistent_flag", &q, &err));
     return 0;
 }
 

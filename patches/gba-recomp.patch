@@ -625,7 +625,7 @@ index 32db16d..15485f0 100644
          }
      }
 -    let sav_path = format!("{}.sav", rom_path.trim_end_matches(".gba"));
-+    let sav_path = std::env::var("POKERECOMP_SAV_PATH")
++    let sav_path = std::env::var("OMNICAPSULE_SAV_PATH")
 +        .ok()
 +        .filter(|v| !v.is_empty())
 +        .unwrap_or_else(|| format!("{}.sav", rom_path.trim_end_matches(".gba")));
@@ -676,7 +676,7 @@ index 0000000..9ccf105
 +++ b/crates/recomp/src/solo_trade.rs
 @@ -0,0 +1,2303 @@
 +#![allow(dead_code)]
-+//! pokerecomp-gen1-3 — Gen 3 Solo Trade Evolution & opt-in QoL hooks.
++//! omnicapsule-gen1-3 — Gen 3 Solo Trade Evolution & opt-in QoL hooks.
 +//!
 +//! At boot the cable-club attendant's script is redirected (in memory only,
 +//! never on disk) to a script of ours written into the unused end of the
@@ -897,10 +897,10 @@ index 0000000..9ccf105
 +    /// In-place solo trade evolution in progress: original mon and slot (restored if save cancelled).
 +    deposit: Option<([u8; 100], u32)>,
 +    natdex_lr: u32,
-+    /// Opt-in QoL flags (controlled via POKERECOMP_QOL_* env vars).
++    /// Opt-in QoL flags (controlled via OMNICAPSULE_QOL_* env vars).
 +    starters_enabled: bool,
 +    gyms_enabled: bool,
-+    /// Shiny rate (POKERECOMP_SHINY_RATE / GBSOLO_SHINY_RATE): 1 wild Pokémon in N, 0 = vanilla.
++    /// Shiny rate (OMNICAPSULE_SHINY_RATE / GBSOLO_SHINY_RATE): 1 wild Pokémon in N, 0 = vanilla.
 +    shiny_rate: u32,
 +    in_battle: bool,
 +    rng: u32,
@@ -941,10 +941,10 @@ index 0000000..9ccf105
 +/// Called once after the machine is built. Installs opted-in Gen 3 hooks
 +/// (solo trade evolutions, optional starters/gyms/autosave/shiny rate).
 +pub fn install(m: &mut Machine) {
-+    let id = std::env::var("POKERECOMP_GAME_ID")
++    let id = std::env::var("OMNICAPSULE_GAME_ID")
 +        .or_else(|_| std::env::var("GBSOLO_GAME_ID"))
 +        .unwrap_or_default();
-+    let dir = std::env::var("POKERECOMP_SAVE_DIR")
++    let dir = std::env::var("OMNICAPSULE_SAVE_DIR")
 +        .or_else(|_| std::env::var("GBSOLO_SAVE_DIR"))
 +        .unwrap_or_default();
 +    if id.is_empty() || dir.is_empty() {
@@ -955,12 +955,12 @@ index 0000000..9ccf105
 +        return;
 +    }
 +    let Some(game) = GAMES.iter().find(|g| &rom[0xAC..0xB0] == g.code && rom[0xBC] == g.version) else {
-+        eprintln!("[pokerecomp] Gen 3 hooks: unsupported ROM revision, disabled");
++        eprintln!("[omnicapsule] Gen 3 hooks: unsupported ROM revision, disabled");
 +        return;
 +    };
 +    let off = (BASE - 0x0800_0000) as usize;
 +    if rom[off..off + AREA].iter().any(|&b| b != 0xFF) {
-+        eprintln!("[pokerecomp] Gen 3 hooks: ROM area in use, disabled");
++        eprintln!("[omnicapsule] Gen 3 hooks: ROM area in use, disabled");
 +        return;
 +    }
 +    for n in 0..HOOK_COUNT {
@@ -974,11 +974,11 @@ index 0000000..9ccf105
 +        .find(|a| &rom[0xAC..0xB0] == a.code && rom[0xBC] == a.version)
 +        .filter(|_| rom[gym_off..gym_off + GY_AREA].iter().all(|&b| b == 0xFF));
 +
-+    let solo_trade_enabled = env_flag("POKERECOMP_QOL_SOLO_TRADE", true);
-+    let starters_enabled = env_flag("POKERECOMP_QOL_STARTERS", false);
-+    let gyms_enabled = env_flag("POKERECOMP_QOL_GYMS", false);
-+    let autosave_on = env_flag("POKERECOMP_QOL_AUTOSAVE", env_flag("GBSOLO_AUTOSAVE", false));
-+    let shiny_rate = std::env::var("POKERECOMP_SHINY_RATE")
++    let solo_trade_enabled = env_flag("OMNICAPSULE_QOL_SOLO_TRADE", true);
++    let starters_enabled = env_flag("OMNICAPSULE_QOL_STARTERS", false);
++    let gyms_enabled = env_flag("OMNICAPSULE_QOL_GYMS", false);
++    let autosave_on = env_flag("OMNICAPSULE_QOL_AUTOSAVE", env_flag("GBSOLO_AUTOSAVE", false));
++    let shiny_rate = std::env::var("OMNICAPSULE_SHINY_RATE")
 +        .or_else(|_| std::env::var("GBSOLO_SHINY_RATE"))
 +        .ok()
 +        .and_then(|v| v.parse().ok())
@@ -1028,7 +1028,7 @@ index 0000000..9ccf105
 +    AUTOSAVE.store(autosave_on, Ordering::Relaxed);
 +    ACTIVE_BASE.store(BASE, Ordering::Relaxed);
 +    eprintln!(
-+        "[pokerecomp] Gen 3 hooks active (solo_trade={}, starters={}, gyms={}, autosave={}, shiny_rate={})",
++        "[omnicapsule] Gen 3 hooks active (solo_trade={}, starters={}, gyms={}, autosave={}, shiny_rate={})",
 +        solo_trade_enabled, starters_enabled, gyms_enabled, autosave_on, shiny_rate
 +    );
 +}
@@ -2033,7 +2033,7 @@ index 0000000..9ccf105
 +            write16(m, st.game.var_8004, national);
 +            let old_sp = species_of(&orig);
 +            st.deposit = Some((orig.try_into().unwrap(), slot));
-+            eprintln!("[pokerecomp] Gen 3 solo trade evolution: species {} -> {}", old_sp, target_sp);
++            eprintln!("[omnicapsule] Gen 3 solo trade evolution: species {} -> {}", old_sp, target_sp);
 +            set_result(m, st, 1);
 +        }
 +        Err(code) => set_result(m, st, code),

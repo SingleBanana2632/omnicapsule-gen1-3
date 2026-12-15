@@ -188,7 +188,7 @@ void write_party_mon(GBContext* ctx, const Symbols2& s, int i, const Mon& m) {
 
 void flush_save(GBContext* ctx) {
     const bool ok = gb_context_save_ram(ctx);
-    fprintf(stderr, "[pokerecomp] Gen 2 save flushed to disk: %s\n", ok ? "OK" : "FAILED");
+    fprintf(stderr, "[omnicapsule] Gen 2 save flushed to disk: %s\n", ok ? "OK" : "FAILED");
 }
 
 std::vector<uint8_t> t_come_again() { return TextBuilder().text("Please come again!").done(); }
@@ -252,7 +252,7 @@ void resume(Desk& d, GBContext* ctx, int game) {
                 return;
             }
             write_party_mon(ctx, s, res, m);
-            fprintf(stderr, "[pokerecomp] Gen 2 solo trade evolution: %s -> %s\n", ev.old_species_name.c_str(),
+            fprintf(stderr, "[omnicapsule] Gen 2 solo trade evolution: %s -> %s\n", ev.old_species_name.c_str(),
                     ev.new_species_name.c_str());
             g_npc2.phase = P2_CLAIM_GIVEN;
             d.step_cry_then_text(ev.new_species,

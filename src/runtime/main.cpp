@@ -1,13 +1,13 @@
 /*
- * pokerecomp-gen1-3 — Unified Headless CLI Dispatcher & Gen 3 GBA Shell.
+ * omnicapsule-gen1-3 — Unified Headless CLI Dispatcher & Gen 3 GBA Shell.
  *
  * Routes:
  *   - Gen 1-2 (red, blue, yellow, gold, silver, crystal):
- *       Dispatches to standalone per-game binary bin/pokerecomp-<id>[.exe].
+ *       Dispatches to standalone per-game binary bin/omnicapsule-<id>[.exe].
  *   - Gen 3 (ruby, sapphire, emerald, firered, leafgreen):
  *       Runs directly via embedded SDL2/OpenGL-shader GBA shell (gba/gbasolo)
  *       with standard 128 KB raw battery <save_dir>/<id>.sav output, or falls
- *       back to gba/recomp[.exe] play with POKERECOMP_SAV_PATH.
+ *       back to gba/recomp[.exe] play with OMNICAPSULE_SAV_PATH.
  */
 #define SDL_MAIN_HANDLED
 
@@ -108,14 +108,14 @@ std::string sha256_hex(const std::vector<uint8_t>& data) {
 }
 
 fs::path find_gb_binary(const fs::path& root, const std::string& id) {
-    const std::string name = "pokerecomp-" + id + exe_ext();
+    const std::string name = "omnicapsule-" + id + exe_ext();
     std::error_code ec;
     if (fs::exists(root / "bin" / name, ec)) return root / "bin" / name;
     if (fs::exists(root / name, ec)) return root / name;
     return fs::path();
 }
 
-fs::path find_gba_rom(const fs::path& root, const pokerecomp::RuntimeConfig& cfg) {
+fs::path find_gba_rom(const fs::path& root, const omnicapsule::RuntimeConfig& cfg) {
     std::error_code ec;
     if (!cfg.rom_path.empty() && fs::exists(cfg.rom_path, ec)) return fs::path(cfg.rom_path);
     const std::string fname = cfg.game_id + ".gba";
@@ -150,24 +150,24 @@ void list_available_games(const fs::path& root) {
     std::error_code ec;
     const bool has_gba_runner =
         fs::exists(root / "gba" / core_lib_name(), ec) || fs::exists(root / "gba" / ("recomp" + exe_ext()), ec);
-    for (const std::string& id : pokerecomp::all_supported_game_ids()) {
+    for (const std::string& id : omnicapsule::all_supported_game_ids()) {
         bool ready = false;
-        const char* kind = pokerecomp::is_gba_game_id(id) ? "gba" : "gb";
-        if (pokerecomp::is_gb_game_id(id)) {
+        const char* kind = omnicapsule::is_gba_game_id(id) ? "gba" : "gb";
+        if (omnicapsule::is_gb_game_id(id)) {
             ready = !find_gb_binary(root, id).empty();
         } else {
             ready = has_gba_runner && fs::exists(root / "gba" / "roms" / (id + ".gba"), ec);
         }
-        printf("%-10s\t%-18s\t%s\t%s\n", id.c_str(), pokerecomp::game_display_title(id), kind,
+        printf("%-10s\t%-18s\t%s\t%s\n", id.c_str(), omnicapsule::game_display_title(id), kind,
                ready ? "ready" : "not_built");
     }
 }
 
-int dispatch_gba(const fs::path& root, const pokerecomp::RuntimeConfig& cfg) {
+int dispatch_gba(const fs::path& root, const omnicapsule::RuntimeConfig& cfg) {
     const fs::path rom_path = find_gba_rom(root, cfg);
     if (rom_path.empty()) {
         fprintf(stderr,
-                "[pokerecomp] GBA ROM for '%s' not found.\n"
+                "[omnicapsule] GBA ROM for '%s' not found.\n"
                 "  Place it in gba/roms/%s.gba (via build script) or pass --rom <path>.\n",
                 cfg.game_id.c_str(), cfg.game_id.c_str());
         return 1;
@@ -175,32 +175,32 @@ int dispatch_gba(const fs::path& root, const pokerecomp::RuntimeConfig& cfg) {
 
     std::vector<uint8_t> rom;
     if (!read_file_bytes(rom_path, &rom)) {
-        fprintf(stderr, "[pokerecomp] Could not read GBA ROM: %s\n", rom_path.string().c_str());
+        fprintf(stderr, "[omnicapsule] Could not read GBA ROM: %s\n", rom_path.string().c_str());
         return 1;
     }
 
     const fs::path sav_path = fs::path(cfg.save_dir) / (cfg.game_id + ".sav");
-    pokerecomp::config_apply_runtime_env(cfg, true);
+    omnicapsule::config_apply_runtime_env(cfg, true);
 
     std::error_code ec;
     const fs::path core_lib = root / "gba" / core_lib_name();
     const fs::path trans_lib = find_gba_translation(root, rom);
 
     if (!cfg.use_recomp_fallback && fs::exists(core_lib, ec) && !trans_lib.empty()) {
-        pokerecomp::GbaLaunch g;
+        omnicapsule::GbaLaunch g;
         g.game_id = cfg.game_id;
-        g.title = pokerecomp::game_display_title(cfg.game_id);
+        g.title = omnicapsule::game_display_title(cfg.game_id);
         g.rom = std::move(rom);
         g.sav_path = sav_path.string();
         g.save_dir = cfg.save_dir;
         g.core_lib = core_lib.string();
         g.native_lib = trans_lib.string();
 
-        fprintf(stderr, "[pokerecomp] Launching %s (embedded SDL2/shader GBA shell, sav=%s)\n", g.title.c_str(),
+        fprintf(stderr, "[omnicapsule] Launching %s (embedded SDL2/shader GBA shell, sav=%s)\n", g.title.c_str(),
                 g.sav_path.c_str());
         std::string err;
-        if (!pokerecomp::gba_player_run(g, cfg, &err)) {
-            fprintf(stderr, "[pokerecomp] %s\n", err.c_str());
+        if (!omnicapsule::gba_player_run(g, cfg, &err)) {
+            fprintf(stderr, "[omnicapsule] %s\n", err.c_str());
             return 1;
         }
         return 0;
@@ -210,21 +210,21 @@ int dispatch_gba(const fs::path& root, const pokerecomp::RuntimeConfig& cfg) {
      * standard 128 KB <save_dir>/<game_id>.sav is used without copying the ROM. */
     const fs::path recomp_exe = root / "gba" / ("recomp" + exe_ext());
     if (!fs::exists(recomp_exe, ec)) {
-        fprintf(stderr, "[pokerecomp] Neither %s nor %s is present. Build Gen 3 first.\n", core_lib.string().c_str(),
+        fprintf(stderr, "[omnicapsule] Neither %s nor %s is present. Build Gen 3 first.\n", core_lib.string().c_str(),
                 recomp_exe.string().c_str());
         return 1;
     }
     const fs::path cache_dir = root / "gba" / "cache";
-    std::vector<pokerecomp::EnvVar> env = {
+    std::vector<omnicapsule::EnvVar> env = {
         {"GBA_RECOMP_CACHE", cache_dir.string()},
-        {"POKERECOMP_SAV_PATH", sav_path.string()},
+        {"OMNICAPSULE_SAV_PATH", sav_path.string()},
     };
     int exit_code = 0;
     std::string err;
-    fprintf(stderr, "[pokerecomp] Launching %s via gba-recomp (sav=%s)\n",
-            pokerecomp::game_display_title(cfg.game_id), sav_path.string().c_str());
-    if (!pokerecomp::run_process_and_wait(recomp_exe.string(), {"play", rom_path.string()}, env, &exit_code, &err)) {
-        fprintf(stderr, "[pokerecomp] %s\n", err.c_str());
+    fprintf(stderr, "[omnicapsule] Launching %s via gba-recomp (sav=%s)\n",
+            omnicapsule::game_display_title(cfg.game_id), sav_path.string().c_str());
+    if (!omnicapsule::run_process_and_wait(recomp_exe.string(), {"play", rom_path.string()}, env, &exit_code, &err)) {
+        fprintf(stderr, "[omnicapsule] %s\n", err.c_str());
         return 1;
     }
     return exit_code;
@@ -237,18 +237,18 @@ int main(int argc, char* argv[]) {
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
 #endif
 
-    pokerecomp::RuntimeConfig cfg;
+    omnicapsule::RuntimeConfig cfg;
     std::string err;
-    if (!pokerecomp::config_parse_cli(argc, argv, &cfg, &err)) {
-        fprintf(stderr, "[pokerecomp] %s\n", err.c_str());
+    if (!omnicapsule::config_parse_cli(argc, argv, &cfg, &err)) {
+        fprintf(stderr, "[omnicapsule] %s\n", err.c_str());
         return 2;
     }
     if (cfg.show_version) {
-        printf("%s %s\n", POKERECOMP_NAME, POKERECOMP_VERSION);
+        printf("%s %s\n", OMNICAPSULE_NAME, OMNICAPSULE_VERSION);
         return 0;
     }
     if (cfg.show_help) {
-        pokerecomp::config_print_help(argv[0]);
+        omnicapsule::config_print_help(argv[0]);
         return 0;
     }
 
@@ -258,7 +258,7 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     if (cfg.game_id.empty()) {
-        fprintf(stderr, "[pokerecomp] Missing required --game <game_id>. Run with --help or --list-games.\n");
+        fprintf(stderr, "[omnicapsule] Missing required --game <game_id>. Run with --help or --list-games.\n");
         return 2;
     }
 
@@ -268,16 +268,16 @@ int main(int argc, char* argv[]) {
     std::error_code ec;
     fs::create_directories(cfg.save_dir, ec);
 
-    if (pokerecomp::is_gba_game_id(cfg.game_id)) {
+    if (omnicapsule::is_gba_game_id(cfg.game_id)) {
         return dispatch_gba(root, cfg);
     }
 
     const fs::path gb_bin = find_gb_binary(root, cfg.game_id);
     if (gb_bin.empty()) {
         fprintf(stderr,
-                "[pokerecomp] Per-game binary for '%s' not built yet (expected %s).\n"
+                "[omnicapsule] Per-game binary for '%s' not built yet (expected %s).\n"
                 "  Build it with: ./scripts/build.sh --game %s\n",
-                cfg.game_id.c_str(), (root / "bin" / ("pokerecomp-" + cfg.game_id + exe_ext())).string().c_str(),
+                cfg.game_id.c_str(), (root / "bin" / ("omnicapsule-" + cfg.game_id + exe_ext())).string().c_str(),
                 cfg.game_id.c_str());
         return 1;
     }
@@ -286,8 +286,8 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) fwd.emplace_back(argv[i]);
 
     int exit_code = 0;
-    if (!pokerecomp::run_process_and_wait(gb_bin.string(), fwd, {}, &exit_code, &err)) {
-        fprintf(stderr, "[pokerecomp] %s\n", err.c_str());
+    if (!omnicapsule::run_process_and_wait(gb_bin.string(), fwd, {}, &exit_code, &err)) {
+        fprintf(stderr, "[omnicapsule] %s\n", err.c_str());
         return 1;
     }
     return exit_code;

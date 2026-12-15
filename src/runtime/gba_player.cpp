@@ -1,5 +1,5 @@
 /*
- * pokerecomp-gen1-3 — Desktop SDL2 + OpenGL Shader GBA player shell.
+ * omnicapsule-gen1-3 — Desktop SDL2 + OpenGL Shader GBA player shell.
  * Derived from GB-Solo-Legacy (MIT, Copyright (c) 2026 starlyner-boop).
  */
 #include "gba_player.h"
@@ -16,7 +16,7 @@
 #include "backends/imgui_impl_sdlrenderer2.h"
 #include "imgui.h"
 
-namespace pokerecomp {
+namespace omnicapsule {
 
 namespace {
 
@@ -471,5 +471,5 @@ bool gba_player_run(const GbaLaunch& g, const RuntimeConfig& cfg, std::string* e
     return true;
 }
 
-}  // namespace pokerecomp
+}  // namespace omnicapsule
 

@@ -72,7 +72,7 @@ pub fn compile_args(kit: &Kit, cc: &Compiler, src: &Path, obj: &Path, include_di
     args.extend(if cxx { kit.runner_cflags.clone() } else { kit.game_cflags.clone() });
     args.extend(kit.defines.iter().map(|d| format!("-D{d}")));
     if cxx {
-        args.push(format!("-DPOKERECOMP_GAME_PREFIX={game}"));
+        args.push(format!("-DOMNICAPSULE_GAME_PREFIX={game}"));
         for dir in &kit.runner_includes {
             args.extend(["-I".to_string(), kit.dir.join(dir).display().to_string()]);
         }
@@ -129,7 +129,7 @@ mod tests {
         assert!(args.contains(&"-O1".to_string()));
         let cxx = compile_args(&windows_kit(), &cc, &src, Path::new("x.o"), &inc, true, "red");
         assert_eq!(cxx[0], "c++");
-        assert!(cxx.contains(&"-DPOKERECOMP_GAME_PREFIX=red".to_string()));
+        assert!(cxx.contains(&"-DOMNICAPSULE_GAME_PREFIX=red".to_string()));
         assert!(cxx.contains(&"-std=gnu++20".to_string()));
         let runtime = PathBuf::from("C:/a b/kit").join("runtime").display().to_string();
         assert!(cxx.contains(&runtime) && !args.contains(&runtime), "runtime is for the runner only");
@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn failed_link_leaves_no_binary() {
         let dir = tmp("link");
-        let out = dir.join("pokerecomp-red.exe");
+        let out = dir.join("omnicapsule-red.exe");
         let err = link_to(Path::new("no-such-compiler-xyz"), |o| vec!["-o".into(), o.display().to_string()], &out, &dir);
         assert!(err.is_err());
         assert!(!out.exists());

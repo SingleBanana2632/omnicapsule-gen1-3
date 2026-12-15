@@ -1,7 +1,7 @@
 #include "config.h"
 #include "version.h"
 
-#ifdef POKERECOMP_HAS_SDL2
+#ifdef OMNICAPSULE_HAS_SDL2
 #include <SDL.h>
 #endif
 
@@ -17,7 +17,7 @@
 
 namespace fs = std::filesystem;
 
-namespace pokerecomp {
+namespace omnicapsule {
 
 namespace {
 
@@ -187,7 +187,7 @@ const char* gba_pad_name(PadBind p) {
 }
 
 void write_gb_prefs(const RuntimeConfig& cfg) {
-#ifdef POKERECOMP_HAS_SDL2
+#ifdef OMNICAPSULE_HAS_SDL2
     char* pref = SDL_GetPrefPath("gbrecompiled", "runtime");
     if (!pref) return;
     const fs::path path = fs::path(pref) / "runtime_prefs.ini";
@@ -257,7 +257,7 @@ void write_gba_input(const RuntimeConfig& cfg) {
     config_defaults(&defaults);
     std::ofstream out(dir / "input.cfg", std::ios::trunc);
     if (!out) return;
-    out << "# Written by pokerecomp-gen1-3\n";
+    out << "# Written by omnicapsule-gen1-3\n";
     out << "device = gamepad\n";
     for (int a = 0; a < ACT_COUNT; ++a) {
         const char* key = gba_key_name(cfg.key[a]);
@@ -804,26 +804,26 @@ void config_apply_runtime_env(const RuntimeConfig& cfg, bool is_gba) {
     if (!is_gba) write_gb_prefs(cfg);
     else write_gba_input(cfg);
 
-    set_env_var("POKERECOMP_GAME_ID", cfg.game_id);
-    set_env_var("POKERECOMP_SAVE_DIR", cfg.save_dir);
-    set_env_var("POKERECOMP_VOLUME", std::to_string(cfg.volume));
-    set_env_var("POKERECOMP_WINDOW_SCALE", std::to_string(cfg.scale));
-    set_env_var("POKERECOMP_FULLSCREEN", cfg.fullscreen ? "1" : "0");
-    set_env_var("POKERECOMP_SHADER", cfg.shader);
-    if (!cfg.shaders_dir.empty()) set_env_var("POKERECOMP_SHADERS_DIR", cfg.shaders_dir);
+    set_env_var("OMNICAPSULE_GAME_ID", cfg.game_id);
+    set_env_var("OMNICAPSULE_SAVE_DIR", cfg.save_dir);
+    set_env_var("OMNICAPSULE_VOLUME", std::to_string(cfg.volume));
+    set_env_var("OMNICAPSULE_WINDOW_SCALE", std::to_string(cfg.scale));
+    set_env_var("OMNICAPSULE_FULLSCREEN", cfg.fullscreen ? "1" : "0");
+    set_env_var("OMNICAPSULE_SHADER", cfg.shader);
+    if (!cfg.shaders_dir.empty()) set_env_var("OMNICAPSULE_SHADERS_DIR", cfg.shaders_dir);
 
     /* QoL hook toggles (consumed by both Gen 1-2 C++ hooks and Gen 3 Rust hooks) */
-    set_env_var("POKERECOMP_QOL_SOLO_TRADE", cfg.qol.solo_trade ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_PC_RTC", cfg.qol.pc_rtc ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_SOUND_PACE", cfg.qol.sound_pace ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_FIELD_HM", cfg.qol.field_hm ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_CAUGHT", cfg.qol.caught_indicator ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_STARTERS", cfg.qol.starters_events ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_GYMS", cfg.qol.gym_rematches ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_BOX_SWITCH", cfg.qol.box_switch ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_AUTOSAVE", cfg.qol.autosave ? "1" : "0");
-    set_env_var("POKERECOMP_QOL_EXTENDED_BOXES", cfg.qol.extended_boxes ? "1" : "0");
-    set_env_var("POKERECOMP_SHINY_RATE", std::to_string(cfg.qol.shiny_rate));
+    set_env_var("OMNICAPSULE_QOL_SOLO_TRADE", cfg.qol.solo_trade ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_PC_RTC", cfg.qol.pc_rtc ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_SOUND_PACE", cfg.qol.sound_pace ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_FIELD_HM", cfg.qol.field_hm ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_CAUGHT", cfg.qol.caught_indicator ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_STARTERS", cfg.qol.starters_events ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_GYMS", cfg.qol.gym_rematches ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_BOX_SWITCH", cfg.qol.box_switch ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_AUTOSAVE", cfg.qol.autosave ? "1" : "0");
+    set_env_var("OMNICAPSULE_QOL_EXTENDED_BOXES", cfg.qol.extended_boxes ? "1" : "0");
+    set_env_var("OMNICAPSULE_SHINY_RATE", std::to_string(cfg.qol.shiny_rate));
 
     /* Compatibility aliases read by gbrt / gba-recomp patches */
     set_env_var("GBSOLO_GAME_ID", cfg.game_id);
@@ -868,7 +868,7 @@ void config_print_help(const char* argv0) {
             "  --list-games          List installed/available games and exit\n"
             "  --version             Print runtime version and exit\n"
             "  -h, --help            Show this help message\n",
-            POKERECOMP_NAME, POKERECOMP_VERSION, argv0 ? argv0 : POKERECOMP_NAME);
+            OMNICAPSULE_NAME, OMNICAPSULE_VERSION, argv0 ? argv0 : OMNICAPSULE_NAME);
 }
 
-}  // namespace pokerecomp
+}  // namespace omnicapsule

@@ -28,7 +28,7 @@ jobs:
         with:
           workspaces: |
             third_party/gba-recomp
-            tools/pokerecomp-build
+            tools/omnicapsule-build
       - name: Portable toolchain (Windows)
         if: runner.os == 'Windows'
         uses: actions/cache@v4
@@ -73,17 +73,17 @@ jobs:
       - name: Build the game kit (Linux)
         if: runner.os == 'Linux'
         run: bash scripts/build_kit.sh "$GITHUB_WORKSPACE/dist"
-      - name: Build and test pokerecomp-build
+      - name: Build and test omnicapsule-build
         shell: bash
         run: |
-          cargo test --manifest-path tools/pokerecomp-build/Cargo.toml
-          cargo build --release --manifest-path tools/pokerecomp-build/Cargo.toml
-          cp "tools/pokerecomp-build/target/release/pokerecomp-build${{ matrix.exe }}" dist/
+          cargo test --manifest-path tools/omnicapsule-build/Cargo.toml
+          cargo build --release --manifest-path tools/omnicapsule-build/Cargo.toml
+          cp "tools/omnicapsule-build/target/release/omnicapsule-build${{ matrix.exe }}" dist/
           bash scripts/tests/test_gen_recipes.sh
       - name: Check outputs
         shell: bash
         run: |
-          for f in "pokerecomp-gen1-3${{ matrix.exe }}" "gba/recomp${{ matrix.exe }}" "pokerecomp-build${{ matrix.exe }}"; do
+          for f in "omnicapsule-gen1-3${{ matrix.exe }}" "gba/recomp${{ matrix.exe }}" "omnicapsule-build${{ matrix.exe }}"; do
             test -f "dist/$f" || { echo "::error::missing dist/$f"; ls -R dist; exit 1; }
           done
           ls dist/gba | grep -q gbasolo || { echo "::error::missing gba/gbasolo core"; exit 1; }

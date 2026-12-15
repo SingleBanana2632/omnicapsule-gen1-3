@@ -1,6 +1,6 @@
-# CLI, Build & Save Contract (`pokerecomp-gen1-3`)
+# CLI, Build & Save Contract (`omnicapsule-gen1-3`)
 
-This document is the formal black-box interface contract for external launchers (such as **PokeLauncher**) and save managers (**OpenHome**, **PKHeX.Core**) integrating `pokerecomp-gen1-3`.
+This document is the formal black-box interface contract for external launchers (such as **PokeLauncher**) and save managers (**OpenHome**, **PKHeX.Core**) integrating `omnicapsule-gen1-3`.
 
 - **Version:** `0.1.0`
 - **License:** MIT (see `../LICENSE` and `../CREDITS.md`)
@@ -13,7 +13,7 @@ This document is the formal black-box interface contract for external launchers 
 
 ## 1. Per-Game / Subset Build Interface
 
-Each Gen 1–2 title compiles into its own standalone binary (`bin/pokerecomp-<game_id>[.exe]`), sharing precompiled static libraries (`libgbrt`, `libpokerecomp_runtime`, `libpokerecomp_hooks`). Each Gen 3 title compiles into its own per-ROM cached translation library (`gba/cache/t5/<sha256>.{dll,so,dylib}`). Adding or rebuilding one ROM never forces a monolithic multi-game relink.
+Each Gen 1–2 title compiles into its own standalone binary (`bin/omnicapsule-<game_id>[.exe]`), sharing precompiled static libraries (`libgbrt`, `libomnicapsule_runtime`, `libomnicapsule_hooks`). Each Gen 3 title compiles into its own per-ROM cached translation library (`gba/cache/t5/<sha256>.{dll,so,dylib}`). Adding or rebuilding one ROM never forces a monolithic multi-game relink.
 
 ### Windows (`build.ps1`)
 ```powershell
@@ -34,10 +34,10 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -DispatcherOnly -NoShaders
 ./scripts/build.sh --dispatcher-only --no-shaders
 ```
 
-### Distribution Layout (`<dist_dir>`, default `dist/pokerecomp-gen1-3/`)
-- `pokerecomp-gen1-3[.exe]` — Unified headless CLI dispatcher & Gen 3 SDL2/OpenGL-shader runner
+### Distribution Layout (`<dist_dir>`, default `dist/omnicapsule-gen1-3/`)
+- `omnicapsule-gen1-3[.exe]` — Unified headless CLI dispatcher & Gen 3 SDL2/OpenGL-shader runner
 - `SDL2.dll` (Windows)
-- `bin/pokerecomp-<game_id>[.exe]` — Independent per-game Gen 1–2 executables
+- `bin/omnicapsule-<game_id>[.exe]` — Independent per-game Gen 1–2 executables
 - `gba/gbasolo.{dll,so,dylib}` — Embeddable Gen 3 core (`gba-recomp` + HLE BIOS + hooks)
 - `gba/recomp[.exe]` — Gen 3 translator & optional fallback window
 - `gba/cache/t5/<sha256>.{dll,so,dylib}` — Per-ROM cached native Gen 3 translations
@@ -49,7 +49,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -DispatcherOnly -NoShaders
 ## 2. Headless Launch CLI
 
 ```bash
-<dist_dir>/pokerecomp-gen1-3[.exe] --game <game_id> --save-dir <dir> [options]
+<dist_dir>/omnicapsule-gen1-3[.exe] --game <game_id> --save-dir <dir> [options]
 ```
 
 | Flag | Values / Default | Description |
@@ -71,7 +71,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -DispatcherOnly -NoShaders
 | `--version` / `--help` | — | Print version or help text and exit `0` |
 
 **Direct Per-Game Gen 1–2 Invocation:**
-`<dist_dir>/bin/pokerecomp-<game_id>[.exe] --save-dir <dir> [options]`
+`<dist_dir>/bin/omnicapsule-<game_id>[.exe] --save-dir <dir> [options]`
 
 **Exit Codes:**
 - `0`: Clean exit

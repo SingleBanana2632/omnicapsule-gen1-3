@@ -1,5 +1,5 @@
 /*
- * pokerecomp-gen1-3 — Direct in-place Solo Trade Evolution engine (Gen 1 & Gen 2).
+ * omnicapsule-gen1-3 — Direct in-place Solo Trade Evolution engine (Gen 1 & Gen 2).
  *
  * Reads evolution tables, base stats, and learnsets directly from the loaded
  * ROM image so trade-evolution Pokémon evolve right at the Cable Club counter

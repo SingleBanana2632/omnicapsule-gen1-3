@@ -60,7 +60,7 @@ for id in "${ids[@]}"; do
 {
   "schema": "gbrecomp.native-patch",
   "version": 1,
-  "patch_id": "pokerecomp.$id",
+  "patch_id": "omnicapsule.$id",
   "rom": { "sha256": "@ROM_SHA256@", "size": @ROM_SIZE@ },
   "sources": ["${id}_patch.c"],
   "bindings": [

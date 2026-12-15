@@ -1468,7 +1468,7 @@ void resume_dialogue(Session& ses, GBContext* ctx, int game) {
                 return;
             }
             write_party_mon(ctx, game, s, res, m);
-            fprintf(stderr, "[pokerecomp] Gen 1 solo trade evolution: %s -> %s\n", ev.old_species_name.c_str(),
+            fprintf(stderr, "[omnicapsule] Gen 1 solo trade evolution: %s -> %s\n", ev.old_species_name.c_str(),
                     ev.new_species_name.c_str());
             g_npc.phase = PH_CLAIM_GIVEN;
             ses.step_cry_then_text(ev.new_species,

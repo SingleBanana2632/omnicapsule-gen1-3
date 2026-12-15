@@ -1,5 +1,5 @@
 /*
- * pokerecomp-gen1-3 — Save directory locator for Gen 1-2 hooks.
+ * omnicapsule-gen1-3 — Save directory locator for Gen 1-2 hooks.
  * Note: exchange.dat and Legacy Home (home.dat) are intentionally removed;
  * solo trade evolutions happen directly in-place and cross-game transfers are
  * managed externally via OpenHome + pokelauncher.

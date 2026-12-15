@@ -1,6 +1,6 @@
 # Credits & Upstream Attribution
 
-`pokerecomp-gen1-3` is a stripped-down, headless CLI-first static recompilation
+`omnicapsule-gen1-3` is a stripped-down, headless CLI-first static recompilation
 runtime for Generation 1–3 Pokémon titles, derived from permissively licensed
 upstream open-source projects. No copyrighted ROMs, BIOS dumps, or game assets
 are included in this repository.

@@ -15,7 +15,7 @@ k = json.load(open(os.path.join(kit, 'kit.json'), encoding='utf-8'))
 win = os.name == 'nt'
 want = ('0.13.0', 'x86_64-windows-gnu') if win else (None, None)
 if (k.get('zig'), k.get('target')) != want: sys.exit(f"FAIL: zig/target {k.get('zig')} {k.get('target')}")
-for d in ('GB_HAS_SDL2', 'GBRT_ENABLE_NATIVE_PATCHES', 'POKERECOMP_HAS_SDL2'):
+for d in ('GB_HAS_SDL2', 'GBRT_ENABLE_NATIVE_PATCHES', 'OMNICAPSULE_HAS_SDL2'):
     if d not in k['defines']: sys.exit('FAIL: missing define ' + d)
 # Generated game code is huge: optimizing it or emitting debug info takes tens of minutes.
 for f in ('-O0', '-g0'):

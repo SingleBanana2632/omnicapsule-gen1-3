@@ -1,8 +1,8 @@
 //! The driver doubles as the C compiler for `gba/recomp`, which takes one program in
 //! `GBA_RECOMP_CC` and so cannot be given `zig cc` directly.
 
-pub const ZIG: &str = "POKERECOMP_ZIG";
-pub const TARGET: &str = "POKERECOMP_ZIG_TARGET";
+pub const ZIG: &str = "OMNICAPSULE_ZIG";
+pub const TARGET: &str = "OMNICAPSULE_ZIG_TARGET";
 
 pub fn zig_args(target: &str, args: &[String]) -> Vec<String> {
     let mut out: Vec<String> = ["cc", "-target", target, "-fno-sanitize=undefined"].map(String::from).into();
@@ -21,7 +21,7 @@ pub fn run_if_asked() -> Option<u8> {
     match std::process::Command::new(zig).args(zig_args(&target, &args)).status() {
         Ok(status) => Some(status.code().map_or(1, |c| c.clamp(0, 255) as u8)),
         Err(e) => {
-            eprintln!("pokerecomp-build: cannot start zig: {e}");
+            eprintln!("omnicapsule-build: cannot start zig: {e}");
             Some(1)
         }
     }

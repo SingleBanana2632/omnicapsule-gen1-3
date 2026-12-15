@@ -94,7 +94,7 @@ pub fn build(rom: &[u8], found: &RomId, ext: &str, dist: &Path, kit: &Kit, cc: &
     println!("Linking {id}");
     let bin = dist.join("bin");
     std::fs::create_dir_all(&bin).map_err(|e| io("bin dir", e))?;
-    let out = bin.join(format!("pokerecomp-{id}{}", std::env::consts::EXE_SUFFIX));
+    let out = bin.join(format!("omnicapsule-{id}{}", std::env::consts::EXE_SUFFIX));
     // Linked inside the work dir: the linker drops an import library next to its output.
     let linked = work.join("game");
     link_to(&cc.program(true), |tmp| link_args(kit, cc, &objs, tmp), &linked, &work)?;

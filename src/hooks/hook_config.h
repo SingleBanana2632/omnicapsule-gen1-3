@@ -4,8 +4,8 @@
 
 namespace solo {
 
-void hooks_set_config(const pokerecomp::QolConfig& cfg);
-const pokerecomp::QolConfig& hooks_config();
+void hooks_set_config(const omnicapsule::QolConfig& cfg);
+const omnicapsule::QolConfig& hooks_config();
 
 }  // namespace solo
 

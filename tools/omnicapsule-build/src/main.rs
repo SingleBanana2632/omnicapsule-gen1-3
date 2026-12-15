@@ -1,4 +1,4 @@
-//! pokerecomp-build --rom <rom> --dist <dist> [--cc-dir <dir with zig>]
+//! omnicapsule-build --rom <rom> --dist <dist> [--cc-dir <dir with zig>]
 //! Exit codes: 0 built, 1 build failed, 2 bad arguments / unsupported ROM / wrong Zig.
 
 mod gb;
@@ -12,7 +12,7 @@ mod shim;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: pokerecomp-build --rom <rom> --dist <dist> [--cc-dir <dir with zig>]";
+const USAGE: &str = "usage: omnicapsule-build --rom <rom> --dist <dist> [--cc-dir <dir with zig>]";
 
 #[derive(Debug)]
 enum Failure {
@@ -95,7 +95,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
             let (Failure::Refused(message) | Failure::Build(message)) = &failure;
-            eprintln!("pokerecomp-build: {message}");
+            eprintln!("omnicapsule-build: {message}");
             ExitCode::from(failure.code())
         }
     }

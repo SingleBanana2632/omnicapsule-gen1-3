@@ -1,5 +1,5 @@
 /*
- * pokerecomp-gen1-3 — Direct in-place Solo Trade Evolution engine (Gen 1 & Gen 2).
+ * omnicapsule-gen1-3 — Direct in-place Solo Trade Evolution engine (Gen 1 & Gen 2).
  * Derived from GB-Solo-Legacy (MIT, Copyright (c) 2026 starlyner-boop).
  */
 #include "solo_trade_evo.h"

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    pokerecomp-gen1-3 — Windows PowerShell build wrapper (delegates to Git Bash scripts/build.sh).
+    omnicapsule-gen1-3 — Windows PowerShell build wrapper (delegates to Git Bash scripts/build.sh).
 .EXAMPLE
     .\build.ps1 -Game red
     .\build.ps1 -Games "red,crystal,emerald" -NoShaders

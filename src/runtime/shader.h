@@ -1,5 +1,5 @@
 /*
- * pokerecomp-gen1-3 — RetroArch GLSL shader pipeline (.glslp / .glsl).
+ * omnicapsule-gen1-3 — RetroArch GLSL shader pipeline (.glslp / .glsl).
  * Derived from GB-Solo-Legacy (MIT, Copyright (c) 2026 starlyner-boop).
  */
 #pragma once

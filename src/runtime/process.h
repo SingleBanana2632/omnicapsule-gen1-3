@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace pokerecomp {
+namespace omnicapsule {
 
 struct EnvVar {
     std::string name;
@@ -16,5 +16,5 @@ struct EnvVar {
 bool run_process_and_wait(const std::string& exe, const std::vector<std::string>& args,
                           const std::vector<EnvVar>& extra_env, int* exit_code, std::string* error);
 
-}  // namespace pokerecomp
+}  // namespace omnicapsule
 

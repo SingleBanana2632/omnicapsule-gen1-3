@@ -1,4 +1,4 @@
-//! pokerecomp-gen1-3 — Embeddable GBA core library (`gbasolo.dll` / `libgbasolo.so`).
+//! omnicapsule-gen1-3 — Embeddable GBA core library (`gbasolo.dll` / `libgbasolo.so`).
 //!
 //! Drives a statically recompiled GBA translation dylib on top of `gba-core`
 //! (HLE BIOS, host wall-clock RTC, Flash128k save backing, and Gen 3 solo trade

@@ -5,7 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-namespace pokerecomp {
+namespace omnicapsule {
 
 namespace {
 
@@ -72,7 +72,7 @@ bool run_process_and_wait(const std::string& exe, const std::vector<std::string>
     return true;
 }
 
-}  // namespace pokerecomp
+}  // namespace omnicapsule
 
 #else
 
@@ -82,7 +82,7 @@ bool run_process_and_wait(const std::string& exe, const std::vector<std::string>
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace pokerecomp {
+namespace omnicapsule {
 
 bool run_process_and_wait(const std::string& exe, const std::vector<std::string>& args,
                           const std::vector<EnvVar>& extra_env, int* exit_code, std::string* error) {
@@ -115,7 +115,7 @@ bool run_process_and_wait(const std::string& exe, const std::vector<std::string>
     return true;
 }
 
-}  // namespace pokerecomp
+}  // namespace omnicapsule
 
 #endif
 
